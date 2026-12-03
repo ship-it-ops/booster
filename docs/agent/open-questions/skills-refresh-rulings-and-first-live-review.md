@@ -1,0 +1,29 @@
+---
+type: open-question
+status: active
+created: 2026-12-02
+updated: 2026-12-02
+summary: "After pull request #9 merged (2026-12-03): revisions to earlier decisions still unruled, CodeQL alerts on fixtures, and the first live run of ship-reviewed-prs to watch"
+---
+
+# Which revisions from the skills refresh does the maintainer accept, and did the first live review work?
+
+## Context
+
+Pull request #9 (the refresh of all twelve skills, as patch versions) was squash-merged into `main` on 2026-12-03 as commit `725f488`, by the maintainer's admin bypass of the review rule: the review workflow skipped itself because the pull request changed `pr-review.yml`. The hand-off that tracked the work is archived at [ship-skills-refresh-handoff](../archive/ship-skills-refresh-handoff.md); its "Open items" section has the per-skill detail and its "Facts" section the method and harness notes.
+
+What the merge left open:
+
+- **The first pull request opened after #9 is the first real run of `ship-reviewed-prs` against GitHub.** Watch that run of `pr-review.yml`: the result file reaching the check step, thread resolving and review dismissal with the workflow token, and the bot login match.
+- **Revisions to earlier decisions the maintainer has not ruled on**, each listed under Consequences in its decision note: `ship-reviewed-prs` (beyond the two confirmed), `ship-agent-context` (hand-offs reconciled when relied on, not at every session start), `ship-devops` (a read-only command the user names is run after they are told what it contacts), the two vulnerability skills (V4 to V10 of `ship-vuln-skills-architecture`), and `obsidian-knowledge-graph` (the March 2026 vault design).
+- **CodeQL (default set-up):** eleven alerts from #9, ten on fixtures that are vulnerable on purpose and one false positive on `skills/ship-better-plans/scripts/lint_plan.py`; and the language list still names `java-kotlin`, which fails now that the Java fixtures are gone. Dismissing alerts and editing the list are the maintainer's.
+- **Never driven by a person:** the planner's checkpoint and approval questions, the executor's start, gate and hand-off questions, and resume from a ledger.
+- Versions stay patch-only unless the maintainer says otherwise; see [v2-release-trigger](v2-release-trigger.md).
+
+## Tried
+
+Everything an unattended run can exercise; see [live-tests-through-installed-plugins](../investigations/live-tests-through-installed-plugins.md).
+
+## Who Can Answer
+
+The maintainer, for the rulings and the CodeQL settings. The first live review answers itself when the next pull request runs.
