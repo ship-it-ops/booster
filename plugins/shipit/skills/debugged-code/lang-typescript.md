@@ -1,0 +1,1 @@
+../../../../skills/debugged-code/lang-typescript.md

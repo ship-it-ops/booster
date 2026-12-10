@@ -1,0 +1,1 @@
+../../../../skills/vuln-fix/SKILL.md

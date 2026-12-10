@@ -30,17 +30,22 @@ skills/skill-name/
 └── scripts/              # Optional — helper scripts
 ```
 
-If your skill ships via the booster plugin marketplace, also add a plugin manifest and (optionally) a bundled hook:
+Skills reach the booster marketplace through a plugin. The `shipit` plugin holds the engineering skills; a skill joins it with one symlink per top-level entry of its directory, so `skills/` stays the single source of truth:
 
 ```text
-plugins/skill-name/
+plugins/shipit/
 ├── .claude-plugin/
-│   └── plugin.json       # Plugin manifest (metadata + skill path)
-└── hooks/                # Optional — bundled SessionStart / PreToolUse / etc.
-    └── hooks.json        # Same schema as settings.json hooks
+│   └── plugin.json       # Plugin manifest (name, description, version)
+├── commands/             # Optional slash commands (/shipit:<command>)
+├── hooks/
+│   └── hooks.json        # Bundled hooks, same schema as settings.json hooks
+└── skills/
+    └── skill-name/       # one symlink per entry: SKILL.md -> ../../../../skills/skill-name/SKILL.md
 ```
 
-Bundled hooks fire automatically when the user installs the plugin via the marketplace. Use them only when guaranteed activation matters (e.g., session-start orientation). See `plugins/ship-agent-context/` for a working example. Hooks are not delivered by `npx skills add` or manual copy — only by the plugin install path.
+A skill in the plugin is invoked as `/shipit:skill-name`. Do not give a command the same name as a skill in the same plugin: the command takes the skill's slot and the skill text never loads (the validator rejects it). A skill that does not belong in `shipit` gets its own `plugins/<plugin-name>/` with the same layout and its own entry in `.claude-plugin/marketplace.json`; `plugins/obsidian-knowledge-graph/` is the example.
+
+Bundled hooks fire automatically when the user installs the plugin via the marketplace, in every session, for everyone who installs it. Use them only when guaranteed activation matters (e.g., session-start orientation) and keep them silent where they do not apply. See `plugins/shipit/hooks/hooks.json` for a working example. Hooks are not delivered by `npx skills add` or manual copy — only by the plugin install path.
 
 ### Naming
 
@@ -63,14 +68,14 @@ Bundled hooks fire automatically when the user installs the plugin via the marke
 
 ### Pre-PR Validation
 
-Every PR runs the [`Validate`](.github/workflows/validate.yml) GitHub Actions workflow, which checks SKILL.md structure, plugin manifests, marketplace consistency, bundled hooks, relative-link integrity, JSON/YAML validity, and the `ship-better-plans` plan linter (its unit tests, and that the bundled example plans pass it). Run the same checks locally before pushing:
+Every PR runs the [`Validate`](.github/workflows/validate.yml) GitHub Actions workflow, which checks SKILL.md structure, plugin manifests, marketplace consistency, bundled hooks, relative-link integrity, JSON/YAML validity, and the `shipit:better-plans` plan linter (its unit tests, and that the bundled example plans pass it). Run the same checks locally before pushing:
 
 ```bash
 python3 scripts/validate-skills.py --verbose   # SKILL.md frontmatter, plugin layout, marketplace, hooks.json
 python3 scripts/check-skill-links.py           # relative links in skills/**/*.md
 npx --yes markdownlint-cli2                    # markdown lint (config in .markdownlint-cli2.yaml)
-python3 -m unittest discover -s skills/ship-better-plans/tests   # plan linter tests (only if you touched ship-better-plans)
-python3 -m unittest discover -s skills/ship-execute/tests        # plan reader tests (only if you touched ship-execute)
+python3 -m unittest discover -s skills/better-plans/tests   # plan linter tests (only if you touched better-plans)
+python3 -m unittest discover -s skills/execute/tests        # plan reader tests (only if you touched execute)
 ```
 
 Each script exits non-zero on failures and prints what to fix.

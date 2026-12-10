@@ -6,22 +6,28 @@ and bundled hooks of every skill in this repo.
 Run locally: `python3 scripts/validate-skills.py` (or `--verbose` for more detail).
 Exits non-zero on any violation. CI runs this on every PR; treat failures as blocking.
 
-Booster's plugin layout (matches Anthropic's official marketplace + ship-code):
+Booster's plugin layout (matches Anthropic's official marketplace):
 
-  - `plugins/<dir>/.claude-plugin/plugin.json` does NOT have a `skills` field.
-    Claude Code's installer rejects it ("Validation errors: skills: Invalid
-    input"). Skills are auto-discovered from `<plugin>/skills/<name>/SKILL.md`.
-  - `plugins/<dir>/skills/<name>/` contains per-file symlinks back to the
-    source skill at `skills/<name>/` so we keep a single source of truth while
-    presenting the standard auto-discovery layout to the installer.
-  - `plugins/<dir>/hooks/hooks.json` (optional) ships bundled hooks.
+  - `skills/<skill>/` is the single source of truth for every skill.
+  - A plugin at `plugins/<plugin>/` wraps one or more skills. The `shipit`
+    plugin wraps all the engineering skills; `obsidian-knowledge-graph` wraps
+    its one skill. Every skill is wrapped by exactly one plugin.
+  - `plugins/<plugin>/.claude-plugin/plugin.json` does NOT have a `skills`
+    field. Claude Code's installer rejects it ("Validation errors: skills:
+    Invalid input"). Skills are auto-discovered from
+    `<plugin>/skills/<skill>/SKILL.md`.
+  - `plugins/<plugin>/skills/<skill>/` contains per-entry symlinks back to
+    `skills/<skill>/`, so there is one copy of each file while the installer
+    sees the standard auto-discovery layout.
+  - `plugins/<plugin>/commands/<command>.md` (optional) are slash commands,
+    invoked as `/<plugin>:<command>`. Skills share that namespace
+    (`/<plugin>:<skill>`), so a command may not be named like a skill of the
+    same plugin: the command would take the skill's slot.
+  - `plugins/<plugin>/hooks/hooks.json` (optional) ships bundled hooks.
   - `.claude-plugin/marketplace.json` lists plugin entries with a `source` field
-    pointing at `./plugins/<dir>`. The full `./plugins/` prefix is required
+    pointing at `./plugins/<plugin>`. The full `./plugins/` prefix is required
     because Claude Code's installer resolves `source` relative to the
-    marketplace root and silently ignores `metadata.pluginRoot`. The marketplace
-    plugin `name` may legitimately differ from the directory basename; we only
-    enforce that the marketplace `name` matches whatever the plugin.json itself
-    declares.
+    marketplace root and silently ignores `metadata.pluginRoot`.
 
 Checks performed:
 
@@ -37,17 +43,19 @@ Checks performed:
     - `agent` (if present) requires `context: fork`
 
   PLUGIN LAYOUT
-    - For each skill, `plugins/<skill-name>/.claude-plugin/plugin.json` exists
-      and parses
-    - plugin.json has `name`, `description`, valid semver `version`
-    - plugin.json `name` matches the plugin directory basename
+    - Every `plugins/<plugin>/.claude-plugin/plugin.json` exists and parses,
+      has `name`, `description`, valid semver `version`, and a `name` that
+      matches the plugin directory basename
     - plugin.json has NO `skills` field (Claude Code's installer rejects it)
-    - `plugins/<skill-name>/skills/<skill-name>/SKILL.md` exists for
-      auto-discovery (typically a symlink to ../../../../skills/<name>/SKILL.md)
-    - Every file/dir in `skills/<name>/` has a matching entry under
-      `plugins/<name>/skills/<name>/` (catches new skill files shipped without
-      a plugin symlink), and orphan/stale symlinks are errors
-    - If `plugins/<skill-name>/hooks/` exists, `hooks.json` parses and conforms
+    - Every `plugins/<plugin>/skills/<skill>/` wraps a skill that exists in
+      `skills/`, and its SKILL.md resolves
+    - Every skill in `skills/` is wrapped by exactly one plugin
+    - Every file/dir in `skills/<skill>/` has a matching entry under
+      `plugins/<plugin>/skills/<skill>/` (catches new skill files shipped
+      without a plugin symlink), and orphan/stale symlinks are errors
+    - No command in `plugins/<plugin>/commands/` is named like a skill of the
+      same plugin
+    - If `plugins/<plugin>/hooks/` exists, `hooks.json` parses and conforms
       to the Claude Code hook schema (event name, matcher, hooks[].type/command)
 
   MARKETPLACE CONSISTENCY
@@ -55,8 +63,8 @@ Checks performed:
     - Each marketplace plugin's `source` points at an existing `plugins/<dir>/`
     - Each marketplace plugin's `name` matches the corresponding plugin.json `name`
     - Versions match between marketplace.json and plugin.json
-    - Every skill in `skills/` has a corresponding `plugins/<name>/` AND a
-      marketplace entry whose source points at it
+    - Every directory in `plugins/` has a marketplace entry whose source
+      points at it (so every skill, being wrapped by a plugin, is installable)
     - Required marketplace fields: `name`, `source`, `description`, `version`,
       `category`
 
@@ -69,15 +77,15 @@ Checks performed:
       expected-output.md
 
   TOOL POLICY
-    - Skills that must pre-approve nothing beyond reading (ship-clean-code,
-      ship-tested-code, ship-secure-code, ship-devops, ship-debugged-code)
+    - Skills that must pre-approve nothing beyond reading (clean-code,
+      tested-code, secure-code, devops, debugged-code)
       declare only Read/Grep/Glob, so loading one never pre-approves a write
       or a command. (`allowed-tools` pre-approves; it does not restrict what
       the session can do: some of these skills edit and run things, through
-      the user's own permission prompts. ship-reviewed-prs is the
+      the user's own permission prompts. reviewed-prs is the
       orchestrator and is intentionally exempt.)
-    - ship-vuln-scan is detect-only: may run scanners (Bash) but must not
-      declare Write/Edit (remediation is ship-vuln-fix's job).
+    - vuln-scan is detect-only: may run scanners (Bash) but must not
+      declare Write/Edit (remediation is vuln-fix's job).
 
 Exit codes:
   0 — all checks pass
@@ -156,6 +164,8 @@ VALID_HOOK_EVENTS = {
 }
 
 VALID_HOOK_TYPES = {"command", "prompt", "agent", "http", "mcp_tool"}
+# Local clutter that is never committed and must not count as a skill file.
+IGNORED_ENTRIES = {"__pycache__", ".DS_Store"}
 
 
 class Errors:
@@ -382,115 +392,155 @@ def validate_skill_structure(errors: Errors, skill_dir: Path) -> dict | None:
     return fm
 
 
-def validate_plugin_layout(errors: Errors, skill_name: str) -> dict | None:
-    """Validate `plugins/<skill_name>/`. Returns the parsed plugin.json."""
-    plugin_dir = PLUGINS_DIR / skill_name
-    if not plugin_dir.is_dir():
-        errors.add(
-            "Missing plugin wrapper",
-            f"plugins/{skill_name}/ does not exist (every skill must have a plugin wrapper)",
-        )
-        return None
+def discover_plugins() -> list[Path]:
+    if not PLUGINS_DIR.is_dir():
+        return []
+    return sorted(p for p in PLUGINS_DIR.iterdir() if p.is_dir())
+
+
+def wrapped_skills(plugin_dir: Path) -> list[str]:
+    """Names of the skills a plugin wraps: the directories under its `skills/`."""
+    skills_dir = plugin_dir / "skills"
+    if not skills_dir.is_dir():
+        return []
+    return sorted(p.name for p in skills_dir.iterdir() if p.is_dir())
+
+
+def validate_plugin(errors: Errors, plugin_dir: Path, skill_names: set[str]) -> None:
+    """Validate one `plugins/<plugin>/`: its manifest, the skills it wraps, its commands and hooks."""
+    plugin_name = plugin_dir.name
+    label = f"plugins/{plugin_name}"
 
     plugin_manifest = plugin_dir / ".claude-plugin" / "plugin.json"
+    manifest = None
     if not plugin_manifest.exists():
-        errors.add(
-            "Missing plugin.json",
-            f"plugins/{skill_name}/.claude-plugin/plugin.json does not exist",
-        )
-        return None
-    try:
-        manifest = json.loads(plugin_manifest.read_text())
-    except json.JSONDecodeError as e:
-        errors.add(
-            "Invalid plugin.json",
-            f"plugins/{skill_name}/.claude-plugin/plugin.json: {e}",
-        )
-        return None
+        errors.add("Missing plugin.json", f"{label}/.claude-plugin/plugin.json does not exist")
+    else:
+        try:
+            manifest = json.loads(plugin_manifest.read_text())
+        except json.JSONDecodeError as e:
+            errors.add("Invalid plugin.json", f"{label}/.claude-plugin/plugin.json: {e}")
 
-    if "name" not in manifest:
-        errors.add(
-            "Plugin missing name",
-            f"plugins/{skill_name}/.claude-plugin/plugin.json: `name` is required",
-        )
-    elif manifest["name"] != skill_name:
-        errors.add(
-            "Plugin name mismatch",
-            f"plugins/{skill_name}/.claude-plugin/plugin.json: name "
-            f"{manifest['name']!r} != directory name {skill_name!r} "
-            f"(see docs/agent/decisions/plugin-name-matches-source-dir.md)",
-        )
+    if manifest is not None:
+        if "name" not in manifest:
+            errors.add("Plugin missing name", f"{label}/.claude-plugin/plugin.json: `name` is required")
+        elif manifest["name"] != plugin_name:
+            errors.add(
+                "Plugin name mismatch",
+                f"{label}/.claude-plugin/plugin.json: name {manifest['name']!r} != directory name "
+                f"{plugin_name!r} (see docs/agent/decisions/plugin-name-matches-source-dir.md)",
+            )
 
-    if "description" not in manifest:
-        errors.add(
-            "Plugin missing description",
-            f"plugins/{skill_name}/.claude-plugin/plugin.json: `description` is required",
-        )
+        if "description" not in manifest:
+            errors.add(
+                "Plugin missing description",
+                f"{label}/.claude-plugin/plugin.json: `description` is required",
+            )
 
-    version = manifest.get("version", "")
-    if not SEMVER_PATTERN.match(str(version)):
-        errors.add(
-            "Plugin version invalid",
-            f"plugins/{skill_name}/.claude-plugin/plugin.json: version {version!r} "
-            f"is not a valid semver (X.Y.Z)",
-        )
+        version = manifest.get("version", "")
+        if not SEMVER_PATTERN.match(str(version)):
+            errors.add(
+                "Plugin version invalid",
+                f"{label}/.claude-plugin/plugin.json: version {version!r} is not a valid semver (X.Y.Z)",
+            )
 
-    # Claude Code's plugin schema rejects a `skills` field on plugin.json
-    # (validated against the official marketplace + observed install failure
-    # "Validation errors: skills: Invalid input"). Skills are auto-discovered
-    # from `<plugin>/skills/<skill-name>/SKILL.md` instead.
-    if "skills" in manifest:
-        errors.add(
-            "Plugin manifest has `skills` field",
-            f"plugins/{skill_name}/.claude-plugin/plugin.json: remove the "
-            f"`skills` field — Claude Code's installer rejects it with "
-            f"'Validation errors: skills: Invalid input'. Auto-discovery uses "
-            f"plugins/{skill_name}/skills/{skill_name}/SKILL.md (typically a "
-            f"symlink to ../../../../skills/{skill_name}/).",
-        )
+        # Claude Code's plugin schema rejects a `skills` field on plugin.json
+        # (validated against the official marketplace + observed install failure
+        # "Validation errors: skills: Invalid input"). Skills are auto-discovered
+        # from `<plugin>/skills/<skill>/SKILL.md` instead.
+        if "skills" in manifest:
+            errors.add(
+                "Plugin manifest has `skills` field",
+                f"{label}/.claude-plugin/plugin.json: remove the `skills` field — Claude Code's "
+                f"installer rejects it with 'Validation errors: skills: Invalid input'. Auto-discovery "
+                f"uses {label}/skills/<skill>/SKILL.md (symlinks to ../../../../skills/<skill>/).",
+            )
 
-    # Verify the auto-discovery path exists and resolves to a SKILL.md
-    plugin_skill_dir = plugin_dir / "skills" / skill_name
-    plugin_skill_md = plugin_skill_dir / "SKILL.md"
-    if not plugin_skill_md.exists():
-        errors.add(
-            "Plugin missing auto-discovery skill",
-            f"plugins/{skill_name}/skills/{skill_name}/SKILL.md is missing. "
-            f"Create it (typically as a symlink): "
-            f"plugins/{skill_name}/skills/{skill_name}/SKILL.md -> "
-            f"../../../../skills/{skill_name}/SKILL.md",
-        )
+    wrapped = wrapped_skills(plugin_dir)
+    if not wrapped:
+        errors.add("Plugin wraps no skill", f"{label}/skills/ has no skill directory")
 
-    # Every file/dir in the source skill directory must have a matching entry
-    # under the plugin wrapper. Otherwise plugin-installed users get a partial
-    # copy that's missing things SKILL.md references (overrides.example.md,
-    # tests/, etc.). This regression slipped past ship-code's CI once; the
-    # check came over with the marketplace merge.
-    src_skill_dir = SKILLS_DIR / skill_name
-    if src_skill_dir.is_dir() and plugin_skill_dir.is_dir():
-        src_entries = {p.name for p in src_skill_dir.iterdir()}
-        plugin_entries = {p.name for p in plugin_skill_dir.iterdir()}
+    for skill_name in wrapped:
+        plugin_skill_dir = plugin_dir / "skills" / skill_name
+        src_skill_dir = SKILLS_DIR / skill_name
+        if skill_name not in skill_names:
+            errors.add(
+                "Plugin wraps unknown skill",
+                f"{label}/skills/{skill_name}/ exists but skills/{skill_name}/SKILL.md does not",
+            )
+            continue
+
+        # The auto-discovery path must resolve to a SKILL.md
+        if not (plugin_skill_dir / "SKILL.md").exists():
+            errors.add(
+                "Plugin missing auto-discovery skill",
+                f"{label}/skills/{skill_name}/SKILL.md is missing or does not resolve. Create it as a "
+                f"symlink: {label}/skills/{skill_name}/SKILL.md -> ../../../../skills/{skill_name}/SKILL.md",
+            )
+
+        # Every file/dir in the source skill directory must have a matching entry
+        # under the plugin wrapper. Otherwise plugin-installed users get a partial
+        # copy that's missing things SKILL.md references (reference files, tests/,
+        # scripts/). This regression slipped past CI once in the old ship-code
+        # repository; the check came over with the marketplace merge.
+        src_entries = {p.name for p in src_skill_dir.iterdir() if p.name not in IGNORED_ENTRIES}
+        plugin_entries = {p.name for p in plugin_skill_dir.iterdir() if p.name not in IGNORED_ENTRIES}
         for missing in sorted(src_entries - plugin_entries):
             errors.add(
                 "Plugin missing file",
-                f"plugins/{skill_name}/skills/{skill_name}/{missing} does not exist "
-                f"but skills/{skill_name}/{missing} does. Add a symlink: "
-                f"`ln -s ../../../../skills/{skill_name}/{missing} "
-                f"plugins/{skill_name}/skills/{skill_name}/{missing}`",
+                f"{label}/skills/{skill_name}/{missing} does not exist but skills/{skill_name}/{missing} "
+                f"does. Add a symlink: `ln -s ../../../../skills/{skill_name}/{missing} "
+                f"{label}/skills/{skill_name}/{missing}`",
             )
         for extra in sorted(plugin_entries - src_entries):
             errors.add(
                 "Plugin has orphan file",
-                f"plugins/{skill_name}/skills/{skill_name}/{extra} exists but "
-                f"skills/{skill_name}/{extra} does not — stale symlink?",
+                f"{label}/skills/{skill_name}/{extra} exists but skills/{skill_name}/{extra} does not "
+                f"— stale symlink?",
             )
+
+    # A command and a skill of one plugin share the `/<plugin>:<name>` namespace.
+    # A command named like a skill takes the skill's slot: the Skill tool then
+    # answers "already loaded" and the skill text never arrives (see
+    # docs/agent/scars/plugin-command-named-like-its-skill-shadows-it.md).
+    commands_dir = plugin_dir / "commands"
+    if commands_dir.is_dir():
+        for command in sorted(commands_dir.glob("*.md")):
+            if command.stem in wrapped:
+                errors.add(
+                    "Command shadows a skill",
+                    f"{label}/commands/{command.name} has the same name as the skill "
+                    f"{label}/skills/{command.stem}/; both would be /{plugin_name}:{command.stem}. "
+                    f"Rename the command.",
+                )
 
     # Optional: validate bundled hooks.json if present
     hooks_path = plugin_dir / "hooks" / "hooks.json"
     if hooks_path.exists():
-        validate_hooks_json(errors, hooks_path, f"plugins/{skill_name}/hooks/hooks.json")
+        validate_hooks_json(errors, hooks_path, f"{label}/hooks/hooks.json")
 
-    return manifest
+
+def validate_skill_wrappers(errors: Errors, skill_dirs: list[Path], plugin_dirs: list[Path]) -> None:
+    """Every skill is wrapped by exactly one plugin, so it is installable and has one name."""
+    owners: dict[str, list[str]] = {}
+    for plugin_dir in plugin_dirs:
+        for skill_name in wrapped_skills(plugin_dir):
+            owners.setdefault(skill_name, []).append(plugin_dir.name)
+    for skill_dir in skill_dirs:
+        found = owners.get(skill_dir.name, [])
+        if not found:
+            errors.add(
+                "Skill missing plugin wrapper",
+                f"skills/{skill_dir.name}/ is not wrapped by any plugin. Add "
+                f"plugins/<plugin>/skills/{skill_dir.name}/ with one symlink per entry "
+                f"(plugins/shipit/ for an engineering skill).",
+            )
+        elif len(found) > 1:
+            errors.add(
+                "Skill wrapped by several plugins",
+                f"skills/{skill_dir.name}/ is wrapped by {', '.join('plugins/' + f for f in found)}; "
+                f"a skill ships in exactly one plugin.",
+            )
 
 
 def validate_hooks_json(errors: Errors, hooks_path: Path, rel_label: str) -> None:
@@ -563,7 +613,7 @@ def validate_hooks_json(errors: Errors, hooks_path: Path, rel_label: str) -> Non
                     )
 
 
-def validate_marketplace(errors: Errors, skill_dirs: list[Path]) -> None:
+def validate_marketplace(errors: Errors) -> None:
     if not MARKETPLACE_JSON.exists():
         errors.add(
             "Missing marketplace.json",
@@ -584,7 +634,6 @@ def validate_marketplace(errors: Errors, skill_dirs: list[Path]) -> None:
         )
         return
 
-    skill_names = {s.name for s in skill_dirs}
     plugin_dirs_seen: set[str] = set()
 
     for entry in plugins:
@@ -649,33 +698,14 @@ def validate_marketplace(errors: Errors, skill_dirs: list[Path]) -> None:
                 f"v{manifest.get('version')}",
             )
 
-    # Every skill must have a plugin wrapper that's listed in the marketplace
-    for sname in sorted(skill_names - plugin_dirs_seen):
-        # Skill has a plugin dir but is it in the marketplace? Check both.
-        if (PLUGINS_DIR / sname).is_dir():
-            errors.add(
-                "Skill plugin not in marketplace",
-                f"plugins/{sname}/ exists but no marketplace.json entry sources from "
-                f"./plugins/{sname}",
-            )
-        else:
-            errors.add(
-                "Skill missing plugin wrapper",
-                f"skills/{sname}/ has no corresponding plugins/{sname}/ (and no "
-                f"marketplace entry)",
-            )
-
-    # Every plugin dir referenced by the marketplace should be in skills/.
-    # We don't enforce strict plugin-dir == skill-dir here because the booster
-    # marketplace allows plugin name to differ from source basename.
+    # Every plugin directory must be installable from the marketplace. Skills
+    # are covered through it: validate_skill_wrappers requires each skill to
+    # be wrapped by a plugin.
     extant_plugin_dirs = (
         {p.name for p in PLUGINS_DIR.iterdir() if p.is_dir()}
         if PLUGINS_DIR.is_dir()
         else set()
     )
-    for pdir in sorted(plugin_dirs_seen - extant_plugin_dirs):
-        # Already covered by "Marketplace source missing"
-        continue
     for pdir in sorted(extant_plugin_dirs - plugin_dirs_seen):
         errors.add(
             "Plugin dir not referenced",
@@ -781,21 +811,22 @@ def validate_fixture_parity(errors: Errors, skill_dirs: list[Path]) -> None:
 #   1. The pure-rubric REVIEW skills never pre-approve write/exec access. A
 #      future copy-paste must not silently let a "this only reads my code" skill
 #      edit files or run commands without a permission prompt. (The frontmatter
-#      pre-approves tools; it does not stop a session from using others.) NOTE: ship-reviewed-prs is intentionally NOT in
+#      pre-approves tools; it does not stop a session from using others.) NOTE: reviewed-prs is intentionally NOT in
 #      this set — it is the orchestrator (declares Agent and scoped Bash to
 #      dispatch reviewers and post through its script). The guarded set is the four pure-rubric
-#      depth skills plus ship-debugged-code, which runs and edits while debugging and must do
+#      depth skills plus debugged-code, which runs and edits while debugging and must do
 #      so through the user's own permission prompts, never through a pre-approval.
-#   2. ship-vuln-scan is detect-only: it may run scanners (Bash) but must not
-#      declare Write/Edit. Remediation (editing manifests) is ship-vuln-fix.
+#   2. vuln-scan is detect-only: it may run scanners (Bash) but must not
+#      declare Write/Edit. Remediation (editing manifests) is vuln-fix.
 
 READ_ONLY_REVIEW_SKILLS = {
-    "ship-clean-code",
-    "ship-tested-code",
-    "ship-secure-code",
-    "ship-devops",
-    "ship-debugged-code",
+    "clean-code",
+    "tested-code",
+    "secure-code",
+    "devops",
+    "debugged-code",
 }
+DETECT_ONLY_SKILL = "vuln-scan"
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob"}
 WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
 
@@ -834,7 +865,7 @@ def tool_name(token: str) -> str:
 def validate_tool_policy(errors: Errors, skill_dirs: list[Path]) -> None:
     for skill_dir in skill_dirs:
         name = skill_dir.name
-        if name not in READ_ONLY_REVIEW_SKILLS and name != "ship-vuln-scan":
+        if name not in READ_ONLY_REVIEW_SKILLS and name != DETECT_ONLY_SKILL:
             continue
         skill_md = skill_dir / "SKILL.md"
         try:
@@ -851,7 +882,7 @@ def validate_tool_policy(errors: Errors, skill_dirs: list[Path]) -> None:
             errors.add(
                 "Guarded skill missing allowed-tools",
                 f"skills/{name}/SKILL.md: must declare an explicit `allowed-tools` "
-                f"(read-only for review skills, detect-only for ship-vuln-scan). "
+                f"(read-only for review skills, detect-only for {DETECT_ONLY_SKILL}). "
                 f"Omitting it grants unrestricted tools and bypasses the tool-policy guard.",
             )
             continue
@@ -867,13 +898,13 @@ def validate_tool_policy(errors: Errors, skill_dirs: list[Path]) -> None:
                     f"A review skill must never gain write/exec access.",
                 )
 
-        if name == "ship-vuln-scan":
+        if name == DETECT_ONLY_SKILL:
             writes = names & WRITE_TOOLS
             if writes:
                 errors.add(
                     "Detection skill declares write tools",
-                    f"skills/{name}/SKILL.md: ship-vuln-scan is detect-only and must not declare "
-                    f"{sorted(writes)}. Editing manifests/lockfiles belongs to ship-vuln-fix.",
+                    f"skills/{name}/SKILL.md: {DETECT_ONLY_SKILL} is detect-only and must not declare "
+                    f"{sorted(writes)}. Editing manifests/lockfiles belongs to vuln-fix.",
                 )
 
 
@@ -899,11 +930,18 @@ def main() -> int:
 
     for skill_dir in skill_dirs:
         if args.verbose:
-            print(f"Checking {skill_dir.name}...")
+            print(f"Checking skill {skill_dir.name}...")
         validate_skill_structure(errors, skill_dir)
-        validate_plugin_layout(errors, skill_dir.name)
 
-    validate_marketplace(errors, skill_dirs)
+    plugin_dirs = discover_plugins()
+    skill_names = {s.name for s in skill_dirs}
+    for plugin_dir in plugin_dirs:
+        if args.verbose:
+            print(f"Checking plugin {plugin_dir.name} ({len(wrapped_skills(plugin_dir))} skill(s))...")
+        validate_plugin(errors, plugin_dir, skill_names)
+    validate_skill_wrappers(errors, skill_dirs, plugin_dirs)
+
+    validate_marketplace(errors)
     validate_root_plugin_json(errors, skill_dirs)
     validate_no_skill_dir_leakage(errors)
     validate_fixture_parity(errors, skill_dirs)

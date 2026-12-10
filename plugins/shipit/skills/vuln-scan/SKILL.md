@@ -1,0 +1,1 @@
+../../../../skills/vuln-scan/SKILL.md

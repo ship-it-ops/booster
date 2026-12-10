@@ -1,0 +1,1 @@
+../../../../skills/secure-code/lang-typescript.md

@@ -1,1 +1,0 @@
-../../../../skills/ship-secure-code/lang-typescript.md

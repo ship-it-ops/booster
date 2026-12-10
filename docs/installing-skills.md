@@ -11,17 +11,17 @@ This repo is a Claude Code plugin marketplace. Add it once and get access to all
 /plugin marketplace add ship-it-ops/booster
 
 # Install a skill:
-/plugin install <skill-name>@booster
+/plugin install <plugin-name>@booster
 
 # Examples:
-/plugin install ship-agent-context@booster        # in-repo agent memory + auto-activation hook
+/plugin install shipit@booster                    # all the shipit skills + the docs/agent session-start hook
 /plugin install obsidian-knowledge-graph@booster  # cross-project notes for agents in your Obsidian vault
 
 # Update when new skills or improvements are released:
 /plugin marketplace update booster
 ```
 
-> **Why this path is recommended**: Some skills ship plugin-bundled hooks (e.g., `ship-agent-context` ships a `SessionStart` hook that auto-activates in any repo with `docs/agent/`). **The marketplace install path is the only one that activates bundled hooks** — the other install methods below install the skill files but skip the hook layer.
+> **Why this path is recommended**: Some skills ship plugin-bundled hooks (e.g., `shipit:agent-context` ships a `SessionStart` hook that auto-activates in any repo with `docs/agent/`). **The marketplace install path is the only one that activates bundled hooks** — the other install methods below install the skill files but skip the hook layer.
 
 ### Team setup
 
@@ -73,7 +73,7 @@ npx add-skill ship-it-ops/booster --skill <skill-name> -g -y
 
 ## Manual Installation
 
-> **Heads-up on bundled hooks**: The methods below install only the skill's files (`SKILL.md`, `reference.md`, etc.). They **do not** install any plugin-bundled hooks. If you install `ship-agent-context` via these methods, the SessionStart hook that guarantees auto-activation is absent — see `skills/ship-agent-context/examples/initialization-example.md` for a `CLAUDE.md` / `AGENTS.md` anchor workaround.
+> **Heads-up on bundled hooks**: The methods below install only the skill's files (`SKILL.md`, `reference.md`, etc.). They **do not** install any plugin-bundled hooks. If you install `shipit:agent-context` via these methods, the SessionStart hook that guarantees auto-activation is absent — see `skills/agent-context/examples/initialization-example.md` for a `CLAUDE.md` / `AGENTS.md` anchor workaround.
 
 ### Per-Project
 

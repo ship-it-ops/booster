@@ -134,19 +134,24 @@ jobs:
         run: |
           set -e
           fail=0
-          for plugin in plugins/*/; do
-            name=$(basename "$plugin")
-            expected="$plugin/skills/$name/SKILL.md"
+          found=0
+          for skill in plugins/*/skills/*/; do
+            found=1
+            expected="${skill}SKILL.md"
             if [ ! -e "$expected" ]; then
               echo "::error file=$expected::Plugin SKILL.md symlink does not resolve."
-              echo "  This usually means the layout is plugins/$name/skills/SKILL.md"
-              echo "  (single-directory symlink) instead of plugins/$name/skills/$name/SKILL.md"
-              echo "  (per-file symlinks). Fix: re-create per-file symlinks under plugins/$name/skills/$name/."
+              echo "  A plugin wraps each skill as plugins/<plugin>/skills/<skill>/ with one symlink"
+              echo "  per entry of skills/<skill>/ (not one symlink for the whole directory)."
+              echo "  Fix: re-create the per-entry symlinks under $skill."
               fail=1
             else
               echo "ok: $expected -> $(readlink -f "$expected")"
             fi
           done
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No plugins/*/skills/*/ directory found."
+            fail=1
+          fi
           exit $fail
 
   plan-lint:
@@ -161,47 +166,47 @@ jobs:
           python-version: "3.12"
 
       - name: Run the plan linter's unit tests
-        run: python3 -m unittest discover -s skills/ship-better-plans/tests -v
+        run: python3 -m unittest discover -s skills/better-plans/tests -v
 
-      - name: Run the plan reader's unit tests (ship-execute)
+      - name: Run the plan reader's unit tests (shipit:execute)
         run: |
           git config --global init.defaultBranch main
-          python3 -m unittest discover -s skills/ship-execute/tests -v
+          python3 -m unittest discover -s skills/execute/tests -v
 
-      - name: Run the review script's unit tests (ship-reviewed-prs)
-        run: python3 -m unittest discover -s skills/ship-reviewed-prs/tests -v
+      - name: Run the review script's unit tests (shipit:reviewed-prs)
+        run: python3 -m unittest discover -s skills/reviewed-prs/tests -v
 
-      - name: Run the notes script's unit tests (ship-agent-context)
-        run: python3 -m unittest discover -s skills/ship-agent-context/tests -v
+      - name: Run the notes script's unit tests (shipit:agent-context)
+        run: python3 -m unittest discover -s skills/agent-context/tests -v
 
-      - name: Run the scan script's unit tests (ship-vuln-scan)
-        run: python3 -m unittest discover -s skills/ship-vuln-scan/tests -v
+      - name: Run the scan script's unit tests (shipit:vuln-scan)
+        run: python3 -m unittest discover -s skills/vuln-scan/tests -v
 
-      - name: Run the fix script's unit tests (ship-vuln-fix)
+      - name: Run the fix script's unit tests (shipit:vuln-fix)
         run: |
           git config --global init.defaultBranch main
-          python3 -m unittest discover -s skills/ship-vuln-fix/tests -v
+          python3 -m unittest discover -s skills/vuln-fix/tests -v
 
       - name: Run the vault script's unit tests (obsidian-knowledge-graph)
         run: python3 -m unittest discover -s skills/obsidian-knowledge-graph/tests -v
 
       - name: This repository's own docs/agent must pass its check
-        run: python3 skills/ship-agent-context/scripts/agent_context.py check
+        run: python3 skills/agent-context/scripts/agent_context.py check
 
       - name: The plan reader must accept the example plans the linter accepts
         run: |
           set -e
-          for plan in skills/ship-better-plans/examples/example-plan-*.md; do
+          for plan in skills/better-plans/examples/example-plan-*.md; do
             echo "read: $plan"
-            python3 skills/ship-execute/scripts/plan_tasks.py "$plan" summary --ledger "$RUNNER_TEMP/ledger.json" > /dev/null
+            python3 skills/execute/scripts/plan_tasks.py "$plan" summary --ledger "$RUNNER_TEMP/ledger.json" > /dev/null
           done
 
       - name: The example plans must pass the linter they illustrate
         run: |
           set -e
-          for plan in skills/ship-better-plans/examples/example-plan-*.md; do
+          for plan in skills/better-plans/examples/example-plan-*.md; do
             echo "lint: $plan"
-            python3 skills/ship-better-plans/scripts/lint_plan.py "$plan" --no-paths
+            python3 skills/better-plans/scripts/lint_plan.py "$plan" --no-paths
           done
 
   # Summary gate — branch protection can require this single job instead of

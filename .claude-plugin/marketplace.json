@@ -5,9 +5,21 @@
   },
   "metadata": {
     "description": "Boost your AI agents with powerful tools. Skills, agents, and workflows for supercharging AI-assisted development — plus production-quality code-quality skills for clean code, testing, debugging, security, DevOps, and PR review.",
-    "version": "1.3.3"
+    "version": "1.4.0"
   },
   "plugins": [
+    {
+      "name": "shipit",
+      "source": "./plugins/shipit",
+      "description": "The Ship-It engineering skills in one plugin, each invoked as /shipit:<skill>: agent-context (notes for the next agent in docs/agent/, with a session-start digest), better-plans and execute (write a reviewed implementation plan, then build it task by task), clean-code, tested-code, debugged-code, secure-code and devops (review and write code, tests, fixes, security-sensitive code and delivery pipelines), reviewed-prs (GitHub pull-request review, locally or unattended in CI), and vuln-scan and vuln-fix (find and fix known vulnerabilities in dependencies). Commands: /shipit:plan, /shipit:build, /shipit:review-pr, /shipit:notes.",
+      "version": "1.4.0",
+      "author": {
+        "name": "ship-it-ops"
+      },
+      "license": "MIT",
+      "keywords": ["clean-code", "testing", "debugging", "security", "devops", "pr-review", "code-review", "planning", "implementation-plan", "execution", "agent-context", "repo-memory", "vulnerability", "cve", "dependency-scanning", "ci", "code-quality", "ai-agent"],
+      "category": "code-quality"
+    },
     {
       "name": "obsidian-knowledge-graph",
       "source": "./plugins/obsidian-knowledge-graph",
@@ -19,138 +31,6 @@
       "license": "MIT",
       "keywords": ["obsidian", "notes", "memory", "decisions", "investigations", "patterns", "conventions", "ai-agent"],
       "category": "knowledge-management"
-    },
-    {
-      "name": "ship-agent-context",
-      "source": "./plugins/ship-agent-context",
-      "description": "Notes for the next agent, kept in the repository under docs/agent/: decisions and why, known traps, standing instructions from the maintainers, and unfinished work. A session-start digest, a script that checks hand-offs against git and GitHub and generates the index, and rules for what is worth writing down.",
-      "version": "1.2.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["agent-context", "repo-memory", "handoff", "decisions", "plans", "instructions", "scars", "open-questions", "ai-agent"],
-      "category": "knowledge-management"
-    },
-    {
-      "name": "ship-better-plans",
-      "source": "./plugins/ship-better-plans",
-      "description": "Write implementation plans that survive execution: discovery in the real codebase before any question, one checkpoint with the user, self-contained task cards a fresh agent can execute, a linter for traceability and parallel safety, and an independent multi-reviewer audit whose findings are verified before they change the plan. Saved to docs/agent/plans/ and built by ship-execute.",
-      "version": "1.0.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["planning", "implementation-plan", "audit", "review", "task-cards", "plan-linter", "spec", "ai-agent"],
-      "category": "knowledge-management"
-    },
-    {
-      "name": "ship-execute",
-      "source": "./plugins/ship-execute",
-      "description": "Build an approved implementation plan and hand back work you can trust: one fresh agent and one commit per task, independent tasks in parallel worktrees, every task's check re-run on the execution branch before it counts, gates on irreversible steps, a run ledger so an interrupted run resumes, an independent review of the whole change, and an honest report. Never pushes or opens a pull request unless you choose to.",
-      "version": "1.0.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["execution", "implementation", "task-cards", "subagents", "worktree", "verification", "resume", "code-review", "ai-agent"],
-      "category": "knowledge-management"
-    },
-    {
-      "name": "ship-clean-code",
-      "source": "./plugins/ship-clean-code",
-      "description": "Code-quality review and clean-up judged against the project's own conventions: findings rated by consequence and verified before they are reported, changes that stay inside the request and preserve behaviour. Any language, with notes for Python, TypeScript/JavaScript and Java.",
-      "version": "1.1.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["clean-code", "code-review", "refactoring", "python", "typescript", "java", "code-quality"],
-      "category": "code-quality"
-    },
-    {
-      "name": "ship-tested-code",
-      "source": "./plugins/ship-tested-code",
-      "description": "Test review and test writing judged by one question: would this test fail if the behaviour were wrong? Finds tests that cannot fail, pin a defect or test the mocks; keeps expected values independent of the code; never bends a test or the code to get to green. Fits the project's own framework. Any language, with notes for Python, TypeScript/JavaScript and Java.",
-      "version": "1.1.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["testing", "tdd", "test-review", "test-strategy", "python", "typescript", "java", "code-quality"],
-      "category": "code-quality"
-    },
-    {
-      "name": "ship-debugged-code",
-      "source": "./plugins/ship-debugged-code",
-      "description": "Find the real cause of a failure and fix it properly: see it fail, explain everything that was observed, fix where it starts, see it gone, and say plainly what was not verified. Does not silence the symptom, looks for the same cause elsewhere, and leaves uncommitted work untouched while investigating. Also reviews bug fixes and postmortems. Any language, with notes for Python, TypeScript/JavaScript and Java.",
-      "version": "1.0.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["debugging", "incident-response", "root-cause-analysis", "postmortem", "python", "typescript", "java", "code-quality"],
-      "category": "code-quality"
-    },
-    {
-      "name": "ship-reviewed-prs",
-      "source": "./plugins/ship-reviewed-prs",
-      "description": "Pull-request review for GitHub: reads the change against its intent, the surrounding code and the existing review threads, verifies each finding, computes an approve / request-changes / comment verdict, and posts one review with inline comments through a tested script. Asks before posting locally; runs unattended in CI. Uses the other ship-* review skills for depth when they are installed.",
-      "version": "1.3.2",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["pr-review", "code-review", "github", "security-review", "approval-workflow", "ci", "multi-persona", "code-quality"],
-      "category": "code-quality"
-    },
-    {
-      "name": "ship-secure-code",
-      "source": "./plugins/ship-secure-code",
-      "description": "Security review and security-sensitive coding. A finding is a traced path: who the attacker is, how they get there, what they gain. Looks first for missing authorization, verifies before reporting, states what was and was not examined, and never weakens a control to make something work. Any language, with notes for Python, TypeScript/JavaScript and Java.",
-      "version": "1.0.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["security", "appsec", "owasp", "code-review", "vulnerability", "injection", "xss", "ssrf", "python", "typescript", "java", "code-quality"],
-      "category": "code-quality"
-    },
-    {
-      "name": "ship-devops",
-      "source": "./plugins/ship-devops",
-      "description": "Review and write what carries a change to production: CI/CD workflows, Dockerfiles, Kubernetes manifests, infrastructure code, migrations and deploy scripts. A finding says what breaks, when and for whom; it starts from the path a change takes to production, reads the other side of every claim, says what could not be seen from the repository, never weakens a gate to get to green and never runs anything against real state. Notes for GitHub Actions, Docker, Kubernetes and Terraform.",
-      "version": "0.2.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["devops", "ci-cd", "code-review", "kubernetes", "terraform", "docker", "github-actions", "observability", "sre", "deployment", "code-quality"],
-      "category": "code-quality"
-    },
-    {
-      "name": "ship-vuln-scan",
-      "source": "./plugins/ship-vuln-scan",
-      "description": "Find known, published vulnerabilities in dependencies, container images and committed secrets. Runs the scanners that are already installed in modes that only read, or asks api.osv.dev about the lock files when none is, and reports only what a tool returned in the session: what was checked, what was not, and what the repository's own ignore files hide. A script reads scanner output (and refuses an error as a result), compares two scans, checks what a lock file change brought in, and looks advisories up in the known-exploited list. Never installs a scanner, never edits anything, never reports clean for what it could not scan.",
-      "version": "0.1.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["vulnerability", "cve", "sca", "dependency-scanning", "supply-chain", "lockfile", "secrets", "osv", "kev", "security"],
-      "category": "code-quality"
-    },
-    {
-      "name": "ship-vuln-fix",
-      "source": "./plugins/ship-vuln-fix",
-      "description": "Fix known vulnerabilities in dependencies. Applies the fixes that are mechanical (a lock-file update inside the allowed range, a minimal bump, the parent that pulls the package in), checks what each change brings with it before anything is installed, and proves closure by running the same scan again and the project's tests. Major upgrades, versions that add an install script and advisories with no fix are advised, not applied. Never forces, never runs install scripts, never adds an ignore entry on its own judgement, never touches uncommitted work, and says which fixes were confirmed and which were not.",
-      "version": "0.2.1",
-      "author": {
-        "name": "ship-it-ops"
-      },
-      "license": "MIT",
-      "keywords": ["vulnerability", "cve", "remediation", "dependency-upgrade", "patch", "supply-chain", "lockfile", "security"],
-      "category": "code-quality"
     }
   ]
 }

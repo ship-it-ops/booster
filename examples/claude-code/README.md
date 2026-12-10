@@ -4,7 +4,7 @@
 
 ### 1. Install a skill
 
-The recommended path in Claude Code is the plugin marketplace — it's the only mechanism that activates plugin-bundled hooks (e.g., `ship-agent-context`'s auto-activation hook):
+The recommended path in Claude Code is the plugin marketplace — it's the only mechanism that activates plugin-bundled hooks (e.g., `shipit:agent-context`'s auto-activation hook):
 
 ```bash
 # One-time: register the marketplace
@@ -14,7 +14,7 @@ The recommended path in Claude Code is the plugin marketplace — it's the only 
 /plugin install <skill-name>@booster
 
 # Examples
-/plugin install ship-agent-context@booster        # in-repo agent memory + auto-activation hook
+/plugin install shipit@booster                    # all the shipit skills + the docs/agent session-start hook
 /plugin install obsidian-knowledge-graph@booster  # AI-managed knowledge graph in your Obsidian vault
 ```
 

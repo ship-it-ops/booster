@@ -1,0 +1,1 @@
+../../../../skills/devops/k8s.md
