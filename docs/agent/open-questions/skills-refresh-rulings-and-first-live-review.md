@@ -24,6 +24,8 @@ What the merge left open:
 
 - The first pull request after #9 was Dependabot's #10 (an npm bump inside the `ship-vuln-fix` fixture `fixture-3-force-on-a-dirty-tree`, opened 2026-12-03). Its `Claude Code Review` check failed without testing the skill: the review action refused the bot actor ("Workflow initiated by non-human actor: dependabot ... Add bot to allowed_bots"), Dependabot runs get no Anthropic secrets, and the check step then failed on "no result file". Whether the review workflow should skip bot pull requests, and whether #10 should be closed because that fixture is vulnerable on purpose, are the maintainer's to decide.
 - The consolidation into one `shipit` plugin ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)) changes `.github/workflows/pr-review.yml`, so the pull request that carries it will get the skip notice again, not a review. The first live review is still to come: the first pull request opened by a person after that one merges.
+- Done the same day at the user's request: pull request #10 was closed, and `pr-review.yml` now skips pull requests opened by a bot.
+- CodeQL: the default set-up's language list no longer names `java-kotlin` (GitHub re-detected the languages on 2026-12-03; checked through the API on 2026-12-09), so that analysis failure is gone. The eleven alerts were still open. No CodeQL configuration file was added: as far as this session knows the default set-up does not read one, so excluding the fixture paths means either dismissing the alerts or moving to the advanced set-up. Not verified against GitHub's documentation.
 - The skill names in this note are the old ones: `ship-<x>` is now `shipit:<x>`.
 
 ## Tried

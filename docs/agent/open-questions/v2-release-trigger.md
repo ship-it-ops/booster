@@ -8,7 +8,7 @@ tags: [ship-reviewed-prs, versioning, semver]
 importance: standard
 opened: 2026-05-25
 answer-source: maintainer
-summary: Still open: rewrite shipped as 1.3.2 (a patch), v2 held back
+summary: "Still open, on hold at the user's word (2026-12-09): no v2 until they say; the one shipit plugin is 1.4.0"
 ---
 
 # When do we release ship-reviewed-prs v2.0.0?
@@ -40,3 +40,5 @@ The user asked that the whole skills refresh ship as patch versions in one pull 
 ## Update 2026-12-09
 
 The eleven `ship-*` plugins were replaced by one `shipit` plugin ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)). Offered 1.0.0, 2.0.0 and 1.4.0 for it, the user chose 1.4.0. There is no longer a `ship-reviewed-prs` plugin to bump: when the answer is "ship it", the version to change is `plugins/shipit/.claude-plugin/plugin.json` and the `shipit` entry in `.claude-plugin/marketplace.json`, together, and it would cover every skill in the plugin. Still open.
+
+Later the same day the user said: "we will hold off on v2 for now I will let you know when it is time." Do not propose 2.0.0; wait for them to raise it.

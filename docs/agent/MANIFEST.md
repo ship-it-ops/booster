@@ -68,7 +68,7 @@
 ## Open questions
 
 - [skills-refresh-rulings-and-first-live-review](open-questions/skills-refresh-rulings-and-first-live-review.md) — After pull request #9 merged (2026-12-03): revisions to earlier decisions still unruled, CodeQL alerts on fixtures, and the first live run of ship-reviewed-prs to watch
-- [v2-release-trigger](open-questions/v2-release-trigger.md) — Still open: rewrite shipped as 1.3.2 (a patch), v2 held back
+- [v2-release-trigger](open-questions/v2-release-trigger.md) — Still open, on hold at the user's word (2026-12-09): no v2 until they say; the one shipit plugin is 1.4.0
 
 ## Scars
 
