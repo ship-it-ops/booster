@@ -29,10 +29,13 @@ jobs:
   review:
     name: Claude Code Review
     runs-on: ubuntu-latest
-    # Skip drafts (reviewed when marked ready) and pull requests from forks,
-    # whose token is read-only.
+    # Skip drafts (reviewed when marked ready), pull requests from forks, whose
+    # token is read-only, and pull requests opened by a bot such as Dependabot:
+    # those runs get no Anthropic secret and the review action refuses a bot
+    # actor, so the job could only fail without reviewing anything.
     if: >-
       github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot' &&
       github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 30
     permissions:
