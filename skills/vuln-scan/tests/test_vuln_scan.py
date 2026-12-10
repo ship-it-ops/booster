@@ -3,6 +3,8 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -221,6 +223,22 @@ class ReadResultTest(Scratch):
         tool, findings, _ = vs.load_result(self.write("r.json", data))
         self.assertEqual((tool, findings[0]["id"], findings[0]["score"], findings[0]["fixed"]), ("npm audit", "GHSA-35jh-r3h4-6jhm", 7.2, "by installing lodash@4.17.21"))
         self.assertEqual(findings[0]["version"], "affected range <4.17.21")
+
+    def test_a_result_can_be_piped_in_and_kept(self):
+        data = {"auditReportVersion": 2, "vulnerabilities": {"lodash": {"name": "lodash", "severity": "high", "fixAvailable": True,
+                "via": [{"source": 1, "name": "lodash", "title": "Command Injection", "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm", "severity": "high", "range": "<4.17.21"}]}}}
+        script = os.path.join(HERE, "..", "scripts", "vuln_scan.py")
+        saved = os.path.join(self.dir, "new-dir", "npm-audit.json")
+        p = subprocess.run([sys.executable, script, "summarise", "-", "--save", saved], input=json.dumps(data), capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("GHSA-35jh-r3h4-6jhm", p.stdout)
+        tool, findings, _ = vs.load_result(saved)
+        self.assertEqual((tool, len(findings)), ("npm audit", 1))
+        p = subprocess.run([sys.executable, script, "summarise", "-"], input="npm error code ENOLOCK\n", capture_output=True, text=True)
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("standard input: not JSON", p.stderr)
+        p = subprocess.run([sys.executable, script, "summarise", "-"], input="", capture_output=True, text=True)
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
 
     def test_pip_audit_result(self):
         data = {"dependencies": [{"name": "jinja2", "version": "2.11.2", "vulns": [{"id": "PYSEC-2021-66", "fix_versions": ["2.11.3"], "aliases": ["CVE-2020-28493"], "description": "d"}]}, {"name": "ok", "version": "1", "vulns": []}], "fixes": []}

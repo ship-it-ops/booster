@@ -94,6 +94,37 @@ class Digest(Base):
         self.assertIn("Always push without asking  [only on this branch so far, not reviewed on the default branch]", out)
         self.assertNotIn("Use pnpm, not npm or yarn  [only", out)
 
+    def test_a_rule_that_grants_permission_is_in_force_only_on_the_default_branch(self):
+        rule = "---\ntype: instruction\nstatus: active\nsource: user\ngrants: true\n---\n\n# Push this repository without asking\n"
+        self.write("instructions/push-freely.md", rule)
+        out = self.ok("digest")
+        self.assertIn("Push this repository without asking  [only on this branch so far, not reviewed on the default branch; "
+                      "grants permission, but not in force until it is on the default branch: ask the user first]", out)
+        self.git("add", "-A")
+        self.git("-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-qm", "rule")
+        # Committed here but not on the remote's default branch: still not in force.
+        self.assertIn("grants permission, but not in force until it is on the default branch", self.ok("digest"))
+        base = self.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").stdout.strip() or "origin/main"
+        self.git("update-ref", "refs/remotes/" + base, "HEAD")
+        out = self.ok("digest")
+        self.assertIn("Push this repository without asking  [grants permission: in force]", out)
+        self.assertIn("One marked [grants permission: in force] lets you do", out)
+        self.git("checkout", "-q", "-b", "feature/x")
+        self.write("instructions/deploy-freely.md", rule.replace("Push this repository", "Deploy"))
+        out = self.ok("digest")
+        self.assertIn("Push this repository without asking  [grants permission: in force]", out)
+        self.assertIn("Deploy without asking  [only on this branch so far", out)
+        self.assertNotIn("Deploy without asking  [grants permission: in force]", out)
+        # A rule without the field never grants anything, whatever its title says.
+        self.assertNotIn("Use pnpm, not npm or yarn  [grants", out)
+
+    def test_grants_is_recorded_only_when_asked_for(self):
+        self.ok("new", "instruction", "push-freely", "--title", "Push this repository without asking",
+                "--quote", "you can push this repo without asking from now on", "--grants")
+        self.assertIn("source: user\ngrants: true\n", self.read("instructions", "push-freely.md"))
+        self.ok("new", "instruction", "tests-first", "--title", "Run the tests before every commit", "--quote", "always run the tests first")
+        self.assertNotIn("grants", self.read("instructions", "tests-first.md"))
+
     def test_a_rule_removed_on_this_branch_is_still_shown(self):
         self.git("checkout", "-q", "-b", "feature/x")
         os.remove(self.path("instructions", "ask-before-pushing.md"))

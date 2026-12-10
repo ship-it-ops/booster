@@ -24,10 +24,10 @@ For every tool: a non-zero exit can mean "found something" or "failed". Write JS
 
 ## npm, pnpm and yarn audit
 
-- `npm audit --json > OUT` reads the lock file and sends the dependency tree to the registry the project is configured for (which may be a private one, with the user's credentials). It needs a lock file and the network; with neither it prints an error, in JSON when `--json` is given: `summarise` refuses it.
+- `npm audit --json | python3 <this skill>/scripts/vuln_scan.py summarise - --save OUT` (a pipe into the skill's script, which keeps the JSON in `OUT`; a redirect to a file outside the project would ask the user) reads the lock file and sends the dependency tree to the registry the project is configured for (which may be a private one, with the user's credentials). It needs a lock file and the network; with neither it prints an error, in JSON when `--json` is given: `summarise` refuses it.
 - It exits non-zero when it finds anything at or above the audit level. `--omit=dev` and `--audit-level` narrow what is reported: note them when a CI command uses them.
 - `npm audit fix` changes files. It is not a scan, and it is not yours to run.
-- `pnpm audit --json` is the equivalent, and `summarise` reads it. `yarn npm audit --json --recursive` (yarn 2 and later; without `--recursive` only direct dependencies are checked) and `yarn audit --json` (yarn 1) print one JSON object per line, which `summarise` does not read: use `vuln_scan.py osv yarn.lock` instead.
+- `pnpm audit --json` is the equivalent, piped the same way, and `summarise` reads it. `yarn npm audit --json --recursive` (yarn 2 and later; without `--recursive` only direct dependencies are checked) and `yarn audit --json` (yarn 1) print one JSON object per line, which `summarise` does not read: use `vuln_scan.py osv yarn.lock` instead.
 - All three run in the project directory and so read its `.npmrc` or `.yarnrc.yml`: the audit goes to whatever registry that names, with whatever token it holds, and yarn 2 runs the plug-ins and `yarnPath` the repository names. That is why they are not run on work that is not the user's own.
 - `npm ls NAME` and `npm explain NAME` say how a package gets in. They read `node_modules` and the lock file and change nothing.
 

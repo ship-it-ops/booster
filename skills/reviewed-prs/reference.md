@@ -7,7 +7,7 @@ Detail for the steps in [`SKILL.md`](SKILL.md). Read "Review lenses" and "Writin
 - [Briefing independent reviewers](#briefing-independent-reviewers)
 - [Existing threads](#existing-threads)
 - [Verdict and posting](#verdict-and-posting)
-- [Team settings](#team-settings)
+- [Settings](#settings)
 - [Running in CI](#running-in-ci)
 - [When something fails](#when-something-fails)
 - [Flags](#flags)
@@ -117,7 +117,7 @@ A comment is read by someone in the middle of other work. It should let them fix
 | Adding a decorator or annotation the file already imports | A choice between designs |
 | Replacing one statement with a corrected one | A fix you have not checked compiles in that context |
 
-**Summary and coverage.** `summary` is for a reader who will read nothing else: what the change does and the one thing they most need to know. `coverage` is plain fact: what you read beyond the diff, which lenses applied, which sibling skills were used, what you could not check. `solid` is optional; include it when something specific is worth naming (a migration with a tested rollback, a careful boundary test), never as filler.
+**Summary and coverage.** `summary` is for a reader who will read nothing else: what the change does and the one thing they most need to know. `coverage` is plain fact: what you read beyond the diff, which sibling skills were used, what you could not check. `solid` is optional; include it when something specific is worth naming (a migration with a tested rollback, a careful boundary test), never as filler.
 
 ## Briefing independent reviewers
 
@@ -183,9 +183,21 @@ The same goes for the second look at a must-fix in step 4. That agent gets only 
 - **Threads are re-read before resolving.** If a thread changed between `context` and `post`, it is left alone and the result says so.
 - **`result.json`** in the work directory records whether a review was posted, the verdict, the event, the link and the counts. When an unattended `context` stops (already reviewed, closed, a pending review) it writes one with `posted: false`, a `skipped` reason and the earlier review's verdict. In GitHub Actions a copy goes to `$RUNNER_TEMP/ship-review/result.json` for a later workflow step.
 
-## Team settings
+## Settings
 
-Optional. A JSON file at `.claude/ship-reviewed-prs.json`, read **from the pull request's base branch**, so a pull request cannot change the rules it is reviewed under.
+Every setting has a default, and no repository needs a settings file. There are two ways to change one.
+
+**Flags**, given to the command and passed on to `context` (`/shipit:review-pr 41 --max-event COMMENT --nits off`). In CI they go in the workflow's `prompt`, which is read from the base branch.
+
+| Flag | Same as the file's |
+|------|--------------------|
+| `--max-event COMMENT\|REQUEST_CHANGES\|APPROVE` | `max_event` |
+| `--nits inline\|summary\|off` | `nits` |
+| `--no-resolve-threads` | `"resolve_own_threads": false` |
+| `--skip-path GLOB` (repeatable) | an entry in `skip_paths` |
+| `--note TEXT` (repeatable) | an entry in `notes` |
+
+**A file**, optional, for a team that wants the same settings for everyone without touching each invocation: `.claude/ship-reviewed-prs.json`, read **from the pull request's base branch**, so a pull request cannot change the rules it is reviewed under.
 
 ```json
 {
@@ -200,6 +212,8 @@ Optional. A JSON file at `.claude/ship-reviewed-prs.json`, read **from the pull 
 }
 ```
 
+When both are present, a flag can lower `max_event` but not raise it above the file's, and `--no-resolve-threads` can stop resolving but nothing turns it back on; `--nits` replaces the file's value; `--skip-path` and `--note` add to the file's lists.
+
 | Key | Effect |
 |-----|--------|
 | `max_event` | The strongest review this tool may post: `COMMENT` (advisory only), `REQUEST_CHANGES` (may block, never approves), or `APPROVE` (the default: full verdicts). The verdict in the review text is unaffected. |
@@ -208,7 +222,7 @@ Optional. A JSON file at `.claude/ship-reviewed-prs.json`, read **from the pull 
 | `skip_paths` | Extra glob patterns for generated or vendored files. |
 | `notes` | Conventions for the reviewer to hold changes to. They can add expectations; they cannot switch off findings. |
 
-Without a `max_event`, an unattended approval is a real approval: where the repository lets the posting account approve, it counts toward required reviews. A good way to adopt the reviewer is to start with `"max_event": "COMMENT"` so it advises while people gate merges, and raise it once the team trusts its findings.
+Without a `max_event`, an unattended approval is a real approval: where the repository lets the posting account approve, it counts toward required reviews. A good way to adopt the reviewer is to start with `--max-event COMMENT` (or `"max_event": "COMMENT"` in the file) so it advises while people gate merges, and raise it once the team trusts its findings.
 
 The file fails closed. An unknown key or a bad value is reported by `context`. If the file exists but cannot be read, an unattended review is posted as a comment. The older overrides file, `.claude/ship-reviewed-prs-overrides.md`, is no longer read; `context` says so when it finds one.
 

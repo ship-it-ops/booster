@@ -80,8 +80,13 @@ class Base(unittest.TestCase):
         raise AssertionError("no %r in %s" % (needle, path))
 
 
+ALL_LENSES = {"correctness": "reviewed", "security": "reviewed", "operations": "reviewed", "data": "reviewed",
+              "interfaces": "reviewed", "frontend": "not applicable: no UI code changed", "tests": "reviewed"}
+
+
 def base_review(**kw):
-    r = {"summary": "Adds a thing. It mostly works.", "coverage": "Read every changed file and its callers.", "findings": []}
+    r = {"summary": "Adds a thing. It mostly works.", "coverage": "Read every changed file and its callers.", "findings": [],
+         "lenses": dict(ALL_LENSES)}
     r.update(kw)
     return r
 
@@ -363,6 +368,67 @@ class SeededPullRequest(Base):
         f = finding("app/routes/admin.py", self.line_of("app/routes/admin.py", "def export_orders"))
         self.assertEqual(review_pr.decide(base_review(findings=[f]), c)["event"], "COMMENT")
         self.assertEqual(review_pr.decide(base_review(), c)["event"], "COMMENT")
+
+    def test_a_review_must_say_which_lenses_it_looked_through(self):
+        self.context("41")
+        review = base_review()
+        del review["lenses"]
+        p = self.run_script("check", self.review(review), "--dir", self.work)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("`lenses` is missing", p.stdout + p.stderr)
+        review = base_review(lenses=dict(ALL_LENSES, security="skipped", style="reviewed"))
+        p = self.run_script("check", self.review(review), "--dir", self.work)
+        out = p.stdout + p.stderr
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("`lenses.security` must be", out)
+        self.assertIn("unknown lens 'style'", out)
+        review = base_review(lenses=dict(ALL_LENSES, correctness="not applicable"))
+        p = self.run_script("check", self.review(review), "--dir", self.work)
+        self.assertIn("`lenses.correctness` cannot be not applicable without a reason", p.stdout + p.stderr)
+
+    def test_the_review_body_has_a_table_of_lenses(self):
+        self.context("41")
+        review = base_review(lenses=dict(ALL_LENSES, data="not applicable: no schema | or stored data touched"))
+        p = self.run_script("check", self.review(review), "--dir", self.work)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        rows = review_pr.lens_table(review)
+        self.assertEqual(rows[0], "| Lens | This review |")
+        self.assertEqual(len(rows), 2 + 7)
+        self.assertIn("| Correctness against intent | Reviewed |", rows)
+        self.assertIn("| Frontend | Not applicable: no UI code changed |", rows)
+        self.assertIn("| Data | Not applicable: no schema / or stored data touched |", rows)
+        c = self.ctx()
+        dec = review_pr.decide(review, c)
+        body = review_pr.render_body(review, c, dec, [], None)
+        self.assertIn("| Tests | Reviewed |", body)
+        self.assertLess(body.index("### Coverage"), body.index("| Lens | This review |"))
+
+    def test_settings_can_be_given_as_flags_with_no_file(self):
+        out = self.context("41", "--max-event", "COMMENT", "--nits", "off", "--no-resolve-threads",
+                           "--skip-path", "app/routes/*", "--note", "Outbound HTTP always passes a timeout.")
+        c = self.ctx()
+        self.assertEqual(c["settings"]["max_event"], "COMMENT")
+        self.assertEqual(c["settings"]["nits"], "off")
+        self.assertIs(c["settings"]["resolve_own_threads"], False)
+        self.assertIn("--max-event COMMENT was given", out)
+        self.assertIn("reviews are capped at COMMENT", out)
+        self.assertIn("Outbound HTTP always passes a timeout.", out)
+        skipped = [f["path"] for f in c["files"] if f["skipped"]]
+        self.assertIn("app/routes/admin.py", skipped)
+        self.assertEqual(review_pr.decide(base_review(), c)["event"], "COMMENT")
+
+    def test_a_flag_cannot_raise_the_cap_the_team_file_sets(self):
+        subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, check=True)
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        with open(os.path.join(self.repo, ".claude", "ship-reviewed-prs.json"), "w") as f:
+            json.dump({"max_event": "COMMENT", "skip_paths": ["docs/*"]}, f)
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-qm", "settings"], cwd=self.repo, check=True)
+        out = self.context("41", "--max-event", "APPROVE", "--skip-path", "app/routes/*")
+        c = self.ctx()
+        self.assertEqual(c["settings"]["max_event"], "COMMENT")
+        self.assertIn("--max-event APPROVE is above the team setting (COMMENT); the team setting stands", out)
+        self.assertEqual(c["settings"]["skip_paths"], ["docs/*", "app/routes/*"])
 
     def test_unknown_settings_keys_are_reported(self):
         subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, check=True)

@@ -39,6 +39,11 @@ DISPOSITIONS = ("still-valid", "fixed", "settled", "withdrawn", "no-action", "un
 EVENTS = ("COMMENT", "REQUEST_CHANGES", "APPROVE")
 NIT_MODES = ("inline", "summary", "off")
 SETTING_KEYS = ("max_event", "resolve_own_threads", "skip_paths", "notes", "nits")
+# The review lenses, in the order the skill lists them. Every review says which were looked through.
+LENSES = (("correctness", "Correctness against intent"), ("security", "Security"), ("operations", "Operations"),
+          ("data", "Data"), ("interfaces", "Interfaces"), ("frontend", "Frontend"), ("tests", "Tests"))
+LENS_REVIEWED = "reviewed"
+LENS_NOT_APPLICABLE = "not applicable"
 MAINTAINERS = ("OWNER", "MEMBER", "COLLABORATOR")
 MAX_NITS_POSTED = 5
 LARGE_DIFF_LINES = 600
@@ -444,6 +449,40 @@ def read_settings(owner, repo, base_ref):
     return out, problems, not any("must be one of" in p for p in problems)
 
 
+def apply_flags(settings, a):
+    """Settings given as flags to `context`, laid over the team file (which is optional).
+
+    A flag can lower the strongest review allowed but never raise it above the team file's
+    cap, and it can stop thread resolving but not turn it back on: the file is read from the
+    base branch, while a flag is typed by whoever, or whatever, starts the run. Skipped paths
+    and notes are added to the file's. Returns the lines to show in the context.
+    """
+    said = []
+    flag_cap = getattr(a, "max_event", None)
+    if flag_cap:
+        file_cap = settings.get("max_event")
+        if file_cap and EVENTS.index(file_cap) < EVENTS.index(flag_cap):
+            said.append("--max-event %s is above the team setting (%s); the team setting stands" % (flag_cap, file_cap))
+        else:
+            settings["max_event"] = flag_cap
+            said.append("--max-event %s was given" % flag_cap)
+    if getattr(a, "nits", None):
+        settings["nits"] = a.nits
+        said.append("--nits %s was given" % a.nits)
+    if getattr(a, "no_resolve_threads", False):
+        settings["resolve_own_threads"] = False
+        said.append("--no-resolve-threads was given: this tool's fixed threads are left open")
+    extra_paths = [p for p in (getattr(a, "skip_path", None) or []) if p.strip()]
+    if extra_paths:
+        settings["skip_paths"] = list(settings.get("skip_paths", [])) + [p for p in extra_paths if p not in settings.get("skip_paths", [])]
+        said.append("--skip-path: %s" % ", ".join(extra_paths))
+    extra_notes = [n for n in (getattr(a, "note", None) or []) if n.strip()]
+    if extra_notes:
+        settings["notes"] = list(settings.get("notes", [])) + extra_notes
+        settings["flag_notes"] = len(extra_notes)
+    return said
+
+
 def ci_summary(number, repo_flag):
     try:
         out = gh(["pr", "checks", str(number), "--json", "name,state,bucket,workflow"] + repo_flag, ok_codes=(0, 8))
@@ -589,6 +628,7 @@ def cmd_context(a):
     parsed = parse_diff(diff)
 
     settings, settings_problems, settings_ok = read_settings(owner, repo, pr["baseRefName"])
+    flag_lines = apply_flags(settings, a)
     files = changed_files(owner, repo, number, parsed, tuple(settings.get("skip_paths", [])))
     unaccounted = (pr.get("changedFiles") or len(files)) - len(files)
     reviewable = [f for f in files if not f["skipped"]]
@@ -634,6 +674,7 @@ def cmd_context(a):
         "comment_only": bool(a.comment_only), "auto_approve": bool(a.auto_approve),
         "review_file": os.path.join(d, "review-%s.json" % pr["headRefOid"][:7]),
         "settings": settings, "settings_ok": settings_ok, "settings_problems": settings_problems,
+        "flag_lines": flag_lines,
         "headless": bool(reason), "unattended_reason": reason, "checkout": checkout, "notes": notes,
         "touches_review_tooling": any(f["tooling"] for f in files),
         "conventions_changed": sorted(f["path"] for f in files if os.path.basename(f["path"]) in CONVENTION_FILES),
@@ -693,9 +734,11 @@ def render_context(c, stop):
             L.append("  (CI is set in the environment but this is not GitHub Actions; pass --non-interactive to post unattended)")
     if c["comment_only"]:
         L.append("  --comment-only was given: the review is posted as a comment whatever the verdict")
+    for line in c.get("flag_lines") or []:
+        L.append("  " + line)
     cap = c["settings"].get("max_event")
     if cap:
-        L.append("  team setting: reviews are capped at %s" % cap)
+        L.append("  reviews are capped at %s" % cap)
     elif c["headless"]:
         L.append("  no cap is set: an approval from this run counts toward the repository's required reviews")
     if c["touches_review_tooling"] and c["headless"]:
@@ -796,7 +839,7 @@ def render_context(c, stop):
             t["opener"], clip(t["comments"][0]["body"], 300)))
     if c["settings"].get("notes"):
         L.append("")
-        L.append("Team notes for the reviewer (from %s on %s):" % (SETTINGS_PATH, c["base"]))
+        L.append("Notes for the reviewer (from %s on %s, and any --note given):" % (SETTINGS_PATH, c["base"]))
         L += ["  - " + n for n in c["settings"]["notes"]]
     L.append("")
     L.append("Write your review to: %s" % c["review_file"])
@@ -852,6 +895,32 @@ def cmd_search(a):
 # ---------------------------------------------------------------- check
 
 
+def lens_status(value):
+    """(reviewed, why) for a lens entry, or None when it is not one of the two forms."""
+    text = str(value or "").strip()
+    if text.lower() == LENS_REVIEWED:
+        return True, ""
+    if text.lower().startswith(LENS_NOT_APPLICABLE):
+        return False, text[len(LENS_NOT_APPLICABLE):].lstrip(" :—-").strip()
+    return None
+
+
+def lens_table(review):
+    """The table that says which lenses this review looked through."""
+    lenses = review.get("lenses") if isinstance(review.get("lenses"), dict) else {}
+    rows = ["| Lens | This review |", "|------|-------------|"]
+    for key, label in LENSES:
+        status = lens_status(lenses.get(key))
+        if status is None:
+            cell = "Not stated"
+        elif status[0]:
+            cell = "Reviewed"
+        else:
+            cell = "Not applicable" + (": " + safe(status[1]).replace("|", "/").replace("\n", " ") if status[1] else "")
+        rows.append("| %s | %s |" % (label, cell))
+    return rows
+
+
 def needing(ctx):
     return {t["id"]: t for t in ctx["threads"] if t["needs_disposition"]}
 
@@ -865,6 +934,20 @@ def validate(review, ctx, diff):
         errors.append("`summary` is missing: two to four sentences on what the change does and your overall read.")
     if not str(review.get("coverage") or "").strip():
         errors.append("`coverage` is missing: one or two sentences on what you read and checked, and what you did not.")
+    lenses = review.get("lenses")
+    if not isinstance(lenses, dict):
+        errors.append("`lenses` is missing: an object with one entry per lens (%s), each \"%s\" or \"%s: <why>\"."
+                      % (", ".join(k for k, _ in LENSES), LENS_REVIEWED, LENS_NOT_APPLICABLE))
+    else:
+        known = [k for k, _ in LENSES]
+        for key in known:
+            if lens_status(lenses.get(key)) is None:
+                errors.append("`lenses.%s` must be \"%s\" or \"%s: <why>\" (got %r)." % (key, LENS_REVIEWED, LENS_NOT_APPLICABLE, lenses.get(key)))
+        for key in lenses:
+            if key not in known:
+                errors.append("`lenses` has an unknown lens %r (known: %s)." % (key, ", ".join(known)))
+        if lens_status(lenses.get("correctness")) == (False, ""):
+            errors.append("`lenses.correctness` cannot be not applicable without a reason: every change is read against its intent.")
     findings = review.get("findings")
     if not isinstance(findings, list):
         errors.append("`findings` must be a list (it may be empty).")
@@ -1035,7 +1118,7 @@ def decide(review, ctx, comment_only=False):
     if ctx["self_review"] and event != "COMMENT":
         event, capped = "COMMENT", "posted as a comment because GitHub does not let an author approve or block their own pull request"
     cap = "COMMENT" if comment_only else ctx["settings"].get("max_event")
-    why = "comment-only was chosen" if comment_only else "the team setting caps reviews at %s" % cap
+    why = "comment-only was chosen" if comment_only else "reviews are capped at %s for this repository" % cap
     if cap == "COMMENT" and event != "COMMENT":
         event, capped = "COMMENT", capped or "posted as a comment because %s" % why
     elif cap == "REQUEST_CHANGES" and event == "APPROVE":
@@ -1218,6 +1301,7 @@ def render_body(review, ctx, dec, to_resolve, stale):
     if stale:
         notes.append("This replaces this tool's earlier review of %s." % (stale.get("commit_id") or "")[:7])
     L += ["### Coverage", "", " ".join([safe(review["coverage"]).strip()] + notes), ""]
+    L += lens_table(review) + [""]
     solid = [s for s in review.get("solid") or [] if str(s).strip()]
     if solid:
         L += ["### What's solid", ""] + ["- " + safe(s).strip() for s in solid] + [""]
@@ -1440,6 +1524,11 @@ def main(argv=None):
     c.add_argument("--non-interactive", action="store_true")
     c.add_argument("--comment-only", action="store_true", help="post as a comment whatever the verdict")
     c.add_argument("--auto-approve", action="store_true", help="interactive: a clean approval may be posted without asking")
+    c.add_argument("--max-event", choices=EVENTS, help="the strongest review to post; cannot exceed the team file's cap")
+    c.add_argument("--nits", choices=NIT_MODES, help="where nits go: inline, summary or off")
+    c.add_argument("--no-resolve-threads", action="store_true", help="leave this tool's fixed threads open")
+    c.add_argument("--skip-path", action="append", metavar="GLOB", help="also treat these files as generated or vendored (repeatable)")
+    c.add_argument("--note", action="append", metavar="TEXT", help="a convention to hold the change to (repeatable)")
     c.add_argument("--dir")
     c.set_defaults(fn=cmd_context)
     f = sub.add_parser("file", help="print a file as it is at the pull request head, with line numbers")

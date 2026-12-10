@@ -444,12 +444,28 @@ def parse_result(data):
     raise ValueError("valid JSON, but not a result from osv-scanner, npm audit, pnpm audit, pip-audit, trivy, grype or this script: an error object, or a format this script does not read")
 
 
-def load_result(path):
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            raw = f.read()
-    except OSError as e:
-        fail(NOT_A_RESULT, f"{path}: cannot be read ({e.strerror}). Not a scan result: treat the target as NOT CHECKED.")
+def load_result(path, save=None):
+    """Read a scanner's JSON from a file, or from standard input when the path is `-`.
+
+    `save` keeps what was read in a file, so a scanner that only prints (npm audit, pnpm audit)
+    can be piped in and its result still be there for `compare` and `exploited --from`.
+    """
+    if path == "-":
+        raw = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+        path = "standard input"
+    else:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                raw = f.read()
+        except OSError as e:
+            fail(NOT_A_RESULT, f"{path}: cannot be read ({e.strerror}). Not a scan result: treat the target as NOT CHECKED.")
+    if save:
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(save)) or ".", exist_ok=True)
+            with open(save, "w", encoding="utf-8") as f:
+                f.write(raw)
+        except OSError as e:
+            fail(NOT_A_RESULT, f"{save}: could not be written ({e.strerror}).")
     if not raw.strip():
         fail(NOT_A_RESULT, f"{path}: empty. The scanner wrote nothing, which is an error, not a clean result: treat the target as NOT CHECKED.")
     try:
@@ -1164,6 +1180,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("inventory"); p.add_argument("dir", nargs="?", default="."); p.add_argument("--json", action="store_true")
     p = sub.add_parser("summarise"); p.add_argument("result"); p.add_argument("--json", action="store_true")
+    p.add_argument("--save", metavar="FILE", help="with `-`: also keep what was read in FILE")
     p = sub.add_parser("compare"); p.add_argument("base"); p.add_argument("head")
     p = sub.add_parser("osv"); p.add_argument("lockfiles", nargs="+"); p.add_argument("--out"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--names", action="store_true"); p.add_argument("--include-private", action="store_true")
@@ -1178,7 +1195,7 @@ def main(argv=None):
         print(json.dumps(inv, indent=1)) if args.json else print_inventory(inv)
         return 0
     if args.command == "summarise":
-        tool, findings, scanned = load_result(args.result)
+        tool, findings, scanned = load_result(args.result, save=args.save)
         rows = merged(findings)
         print(json.dumps({"tool": tool, "scanned": scanned, "advisories": rows}, indent=1)) if args.json else print_summary(tool, rows, scanned)
         return 0
