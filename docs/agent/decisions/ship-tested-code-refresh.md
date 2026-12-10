@@ -4,7 +4,7 @@ status: active
 created: 2026-10-05
 updated: 2026-11-02
 summary: "ship-tested-code 1.1.1 rewrite: would the test fail if the behaviour were wrong; integrity when writing tests (T1-T12)"
-paths: [skills/ship-tested-code/*, plugins/ship-tested-code/*]
+paths: [skills/tested-code/*, plugins/shipit/*]
 ---
 
 # `ship-tested-code` 1.1.1: the full rewrite, what changed, and why

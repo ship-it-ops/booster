@@ -2,12 +2,14 @@
 type: scar
 status: active
 created: 2026-10-22
-updated: 2026-10-22
+updated: 2026-12-09
 summary: A command named like the plugin's skill takes the skill's slash slot; the Skill tool then says 'already loaded' and the skill text never arrives
 paths: [plugins/*/commands/*]
 ---
 
 # A plugin command with the plugin's own name shadows its skill
+
+> Changed 2026-12-09: with every skill in the one `shipit` plugin ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)), the tripwire is wider. A command in `plugins/shipit/commands/` named like any skill under `plugins/shipit/skills/` takes that skill's slot. `scripts/validate-skills.py` now fails on it ("Command shadows a skill"). The executor's command is `/shipit:build` and its skill is `/shipit:execute`.
 
 ## What happened
 

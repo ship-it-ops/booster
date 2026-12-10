@@ -2,7 +2,7 @@
 type: open-question
 status: active
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-09
 summary: "After pull request #9 merged (2026-12-03): revisions to earlier decisions still unruled, CodeQL alerts on fixtures, and the first live run of ship-reviewed-prs to watch"
 ---
 
@@ -19,6 +19,12 @@ What the merge left open:
 - **CodeQL (default set-up):** eleven alerts from #9, ten on fixtures that are vulnerable on purpose and one false positive on `skills/ship-better-plans/scripts/lint_plan.py`; and the language list still names `java-kotlin`, which fails now that the Java fixtures are gone. Dismissing alerts and editing the list are the maintainer's.
 - **Never driven by a person:** the planner's checkpoint and approval questions, the executor's start, gate and hand-off questions, and resume from a ledger.
 - Versions stay patch-only unless the maintainer says otherwise; see [v2-release-trigger](v2-release-trigger.md).
+
+## Update 2026-12-09
+
+- The first pull request after #9 was Dependabot's #10 (an npm bump inside the `ship-vuln-fix` fixture `fixture-3-force-on-a-dirty-tree`, opened 2026-12-03). Its `Claude Code Review` check failed without testing the skill: the review action refused the bot actor ("Workflow initiated by non-human actor: dependabot ... Add bot to allowed_bots"), Dependabot runs get no Anthropic secrets, and the check step then failed on "no result file". Whether the review workflow should skip bot pull requests, and whether #10 should be closed because that fixture is vulnerable on purpose, are the maintainer's to decide.
+- The consolidation into one `shipit` plugin ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)) changes `.github/workflows/pr-review.yml`, so the pull request that carries it will get the skip notice again, not a review. The first live review is still to come: the first pull request opened by a person after that one merges.
+- The skill names in this note are the old ones: `ship-<x>` is now `shipit:<x>`.
 
 ## Tried
 

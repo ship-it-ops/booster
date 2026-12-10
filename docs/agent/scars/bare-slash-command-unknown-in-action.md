@@ -2,7 +2,7 @@
 type: scar
 status: active
 created: 2026-05-25
-updated: 2026-10-05
+updated: 2026-12-09
 author: claude-session-2026-05-25
 tags: [plugin, slash-commands, github-action, claude-code-sdk]
 importance: core
@@ -12,6 +12,8 @@ summary: Headless SDK needs /plugin:command form not bare
 ---
 
 # Bare /command form fails in the action; must use /<plugin>:<command>
+
+> Changed 2026-12-09: the namespaced form is now `/shipit:review-pr`, installed with `plugins: 'shipit@booster'` ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)). The tripwire is unchanged.
 
 ## What Happened
 

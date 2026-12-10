@@ -4,7 +4,7 @@ status: active
 created: 2026-10-22
 updated: 2026-10-22
 summary: A worktree subagent (Workflow or Agent tool) starts at the tip of the branch origin/HEAD points at, or at HEAD with no remote; move its throwaway branch to the commit you need or the task cannot start
-paths: [skills/ship-execute/workflows/*, skills/ship-execute/reference.md]
+paths: [skills/execute/workflows/*, skills/execute/reference.md]
 ---
 
 # Isolated worktrees are cut from the default branch tip, not the current checkout
