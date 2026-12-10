@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-05
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "ship-secure-code 1.0.1 rewrite: a finding is a traced path, no verdicts, nothing in the repo can switch a finding off, writing guidance (S1-S12)"
 paths: [skills/secure-code/*, plugins/shipit/*]
 ---
@@ -56,6 +56,10 @@ Earlier decisions touched: [in-persona-delegates-to-ship-devops](in-persona-dele
 - Reviews no longer carry codes, tiers or a verdict. `ship-devops` and two older decision notes still refer to SEC codes; `ship-devops` is next in the refresh.
 - `SKILL.md` is about 3,900 words; with one language file and the relevant reference sections a review loads roughly 8 thousand tokens, against roughly 25 to 30 thousand for 1.0.0.
 - The reference and language files make factual claims about frameworks and versions. They were checked by three reviewers over two rounds and several errors were corrected; they will go stale and are the part of this skill most worth re-checking.
+
+## The maintainer's ruling (2026-12-09)
+
+Asked whether the removals were acceptable, the maintainer asked what "removed" meant and was given the list (the catalogue and its codes, the fixed rules and tool mandates, the override file's power to switch findings off, the long reference file and the human-facing sections; for `secure-code` also the verdict). They had not answered further when this was written, so the removals stand as the current approach, not as a confirmed decision.
 
 ## Revisit Triggers
 

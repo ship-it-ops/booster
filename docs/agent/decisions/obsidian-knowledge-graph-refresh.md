@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-08
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "obsidian-knowledge-graph 1.0.1 rewrite: notes as a record not instructions, a script and a digest hook, writes that ask, nothing overwritten (O1-O14); revises the March 2026 design"
 paths: [skills/obsidian-knowledge-graph/*, plugins/obsidian-knowledge-graph/*]
 ---
@@ -53,6 +53,10 @@ The control run: with no skill, told only where the vault was, a current model f
 - **And on one of their conventions:** "use the Obsidian vault as the primary shared knowledge store between Claude instances". O11 sends notes about a repository that has `docs/agent/` to that folder and not to the vault. If the user wants both, O11 is the line to change.
 - An existing user must run `init` once; until then the skill reads nothing and says so once per session.
 - The permission rules 1.0.0 added to `~/.claude/settings.json` (`Read`, `Write`, `Edit` and `mkdir` for the vault) are still there on machines that used it. They are the user's to remove; with them in place, a hand edit of a note would not prompt, which is one reason the skill now forbids hand edits.
+
+## The maintainer's ruling (2026-12-09)
+
+Asked to rule on the revisions to the March 2026 design (session start, staleness checks, layout and search, vault against repository), the maintainer said: "22-25 - I do not care about anymore". The rewrite stands as it is and needs no further ruling.
 
 ## Revisit Triggers
 

@@ -2,8 +2,8 @@
 type: open-question
 status: active
 created: 2026-12-02
-updated: 2026-12-09
-summary: "After pull request #9 merged (2026-12-03): revisions to earlier decisions still unruled, CodeQL alerts on fixtures, and the first live run of ship-reviewed-prs to watch"
+updated: 2026-12-10
+summary: "Rulings on the refresh are in (2026-12-10); still open: the first live review by a person-opened pull request, and the interactive paths of the planner and executor nobody has driven"
 ---
 
 # Which revisions from the skills refresh does the maintainer accept, and did the first live review work?
@@ -27,6 +27,12 @@ What the merge left open:
 - Done the same day at the user's request: pull request #10 was closed, and `pr-review.yml` now skips pull requests opened by a bot.
 - CodeQL: the default set-up's language list no longer names `java-kotlin` (GitHub re-detected the languages on 2026-12-03; checked through the API on 2026-12-09), so that analysis failure is gone. The eleven alerts were still open. No CodeQL configuration file was added: as far as this session knows the default set-up does not read one, so excluding the fixture paths means either dismissing the alerts or moving to the advanced set-up. Not verified against GitHub's documentation.
 - The skill names in this note are the old ones: `ship-<x>` is now `shipit:<x>`.
+
+## Update 2026-12-10
+
+- **The revisions have been ruled on.** The maintainer went through all of them on 2026-12-09 and 2026-12-10; each decision note now has a "maintainer's rulings" section. Three were changed and built: a table of lenses in the review and settings as flags ([ship-reviewed-prs-refresh](../decisions/ship-reviewed-prs-refresh.md)), read-only scanner commands pre-approved ([ship-vuln-skills-refresh](../decisions/ship-vuln-skills-refresh.md)), and standing rules that grant permission ([ship-agent-context-refresh](../decisions/ship-agent-context-refresh.md)). The one loose end: no explicit answer on what was removed from `clean-code`, `tested-code` and `secure-code` after it was explained.
+- **CodeQL:** the eleven alerts were dismissed on 2026-12-09 with the maintainer's go-ahead (ten as "used in tests", one as "false positive"). The fixture files move in the consolidation, so new alerts on the new paths are likely after it merges.
+- Still open here: the first live review by a person-opened pull request, and the planner's and executor's interactive questions, which nobody has driven.
 
 ## Tried
 

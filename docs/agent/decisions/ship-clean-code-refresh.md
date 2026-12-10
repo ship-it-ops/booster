@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-05
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "ship-clean-code 1.1.1 rewrite: one test and three rules, severity by consequence, caller's format wins, restraint when writing (K1-K14)"
 paths: [skills/clean-code/*, plugins/shipit/*]
 ---
@@ -58,6 +58,10 @@ There was no earlier decision note for this skill; it arrived with the `ship-cod
 - A project that relied on disabling numbered rules gets no effect from those entries; there are no numbered rules to disable.
 - The other four rubric skills still describe themselves in the old shape (finding codes, mechanical severity, "delegated to by a persona"). They are next in the hand-off.
 - `validate-skills.py` comments now say what `allowed-tools` does: it pre-approves, it does not restrict.
+
+## The maintainer's ruling (2026-12-09)
+
+Asked whether the removals were acceptable, the maintainer asked what "removed" meant and was given the list (the catalogue and its codes, the fixed rules and tool mandates, the override file's power to switch findings off, the long reference file and the human-facing sections; for `secure-code` also the verdict). They had not answered further when this was written, so the removals stand as the current approach, not as a confirmed decision.
 
 ## Revisit Triggers
 

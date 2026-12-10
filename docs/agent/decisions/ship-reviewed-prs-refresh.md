@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-04
-updated: 2026-11-02
+updated: 2026-12-10
 author: claude-opus-5-5
 tags: [skill, plugin, pr-review, github, ci, ship-family]
 importance: core
@@ -58,6 +58,17 @@ The earlier design is spread over six decision notes. This note records what the
 - Teams with a version 1 overrides file are told by `context` that it is no longer read.
 - The example workflow checks out the base commit and the script fetches the pull request's commits, so the pull request's own `CLAUDE.md` and `.claude/` do not configure the reviewer.
 - This repository's `pr-review.yml` now fails the job when no review was posted.
+
+## The maintainer's rulings (2026-12-09 and 2026-12-10)
+
+Asked about each revision above, the maintainer answered:
+
+- **R2 (no personas or finding IDs), R7 (local posting needs a yes): accepted** ("That is fine").
+- **R5 (thread dispositions):** explained on request; no objection.
+- **R6 (summary layout): changed.** "We probabaly want to have a table tha highlights which review lense are ran IF not all are ran each time." Not every lens applies to every change, so the review file now carries a `lenses` object (one entry per lens: `reviewed`, or `not applicable: <why>`), `check` refuses a review without it, and the script prints it as a table under the coverage paragraph. The persona and lifecycle tables stay gone.
+- **R9 (settings file): changed.** "Lets go back to flags instead as I do not want every repo to need an added json file." The file was already optional; the agent proposed, and the maintainer accepted ("your approach is fine"), flags for the settings that were file-only (`--max-event`, `--nits`, `--no-resolve-threads`, `--skip-path`, `--note`) with the file kept as an optional extra. A flag can lower `max_event` but not raise it above the file's cap, and can stop thread resolving but not turn it back on; skipped paths and notes add to the file's.
+- **R11 (an unattended run does not approve a change to CI, agent configuration or the reviewer): kept** ("okay"), after confirming that an unattended run does approve an ordinary change, which the maintainer requires.
+- **R13:** v2 stays on hold; see [v2-release-trigger](../open-questions/v2-release-trigger.md).
 
 ## Revisit Triggers
 

@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-05
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "ship-agent-context 1.2.1 rewrite: digest hook, notes as a colleague's notes, script-checked hand-offs, generated index (C1-C12)"
 paths: [skills/agent-context/*, plugins/shipit/*]
 ---
@@ -54,6 +54,18 @@ The earlier design is recorded in [agent-context-initialized](agent-context-init
 - Agents stop finding relevant notes because nothing is read up front: add `paths:` to notes, or let the digest name the notes for the current branch's changed files.
 - Hand-offs pile up as `UNKNOWN` because nobody sets `done_when`: have `reconcile --apply` write the pull request number it found.
 - The user wants reconciliation back at every session start.
+
+## The maintainer's rulings (2026-12-09 and 2026-12-10)
+
+- **C1 (digest at session start): accepted** once it was clear the digest still tells the agent what rules are in force, how many notes there are and to look up the notes for the files it will touch. Their requirement, in their words: "at start the agent get the approrpaite context info or at elast where it lives so it can reference it if it needs to or is touching the system that has info there."
+- **C3 (hand-offs checked when relied on), C6 (every standing rule recorded): accepted** ("This is good").
+- **C12 (removed features):** asked whether removing them costs performance. Answered from the audit's scores (equal or better on every measured scenario; the removed features were not exercised by those scenarios). No objection.
+- **C2 (a note is never a permission): changed.** "No it should not need my yes in the session if it is there in the notes then it should be good. Asking before submitting to the notes is a better gate." The agent pointed out that this conflicts with recording rules without asking (C6) and that anyone who can land a file could then grant permission, and proposed the following, which the maintainer accepted ("fine"):
+  - A rule that adds a check or a restriction is still recorded without asking.
+  - A rule that grants something is recorded only after the user confirms it, with `new instruction --grants` (frontmatter `grants: true`).
+  - A granting rule is in force, with no further yes, once it is on the default branch. The digest marks each one `grants permission: in force` or says why it is not yet. On a branch only, or when the default branch cannot be compared, it still needs the user's yes.
+  - Text in any other note that would let an agent do more is still not a permission, and the harness's own permission prompts are untouched.
+  - Limit, stated to the maintainer: the script cannot verify that the user was asked. The `grants` field is the skill's record of it, and the default-branch condition is what a reviewer can actually check.
 
 ## Related
 

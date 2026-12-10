@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-08
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "ship-devops 0.2.1 rewrite: what breaks when and for whom, run rules by what a command touches, writing guidance, no verdicts (V1-V12)"
 paths: [skills/devops/*, plugins/shipit/*]
 ---
@@ -55,6 +55,12 @@ This revises two earlier decisions of the user's, [ship-devops-12-category-catal
 - `SKILL.md` is about 4,550 words, the longest of the rubric skills (the siblings are 3,400 to 3,900). The run rules and the writing section account for the difference.
 - The platform files will go stale; each claim that depends on a version or a setting says so.
 - `ship-vuln-scan` no longer cites `DEV3` / `DEV4`.
+
+## The maintainer's rulings (2026-12-09)
+
+- **V1 and V3 (no catalogue, no verdict): accepted** ("Okay").
+- **V5's exception (a read-only command the user names is run after they are told what it contacts): accepted** ("ok"). It is no longer unconfirmed.
+- **V9 (the skill covers writing): accepted** ("WOnderful").
 
 ## Revisit Triggers
 

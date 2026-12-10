@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-08
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "ship-vuln-scan 0.1.1 and ship-vuln-fix 0.2.1 rewrite: only what a tool returned, two scripts, what the repo hides, mechanical fixes proved by rescan (W1-W13); revises V4-V10"
 paths: [skills/vuln-scan/*, skills/vuln-fix/*, plugins/shipit/*]
 ---
@@ -49,6 +49,13 @@ The control run set the direction. With no skill, a current model found every ad
 - **For the user to rule on:** V4's confirmation gate before every apply is replaced by "the go-ahead is the confirmation"; V5's override files no longer exist; V6's reproducible triage is replaced by "fetched in this session, with its date"; V7's replay fixtures are replaced by must / must-not checklists; V8's contract by `summarise --json`; V9's audit log is not written; V10's recipe-first order is removed.
 - The scan skill's allowed tools no longer include an unscoped `Bash`, so each scanner command asks the user unless their own settings allow it. In an unattended run a refused command means that surface is reported as not checked.
 - `ship-reviewed-prs`, `ship-secure-code` and `ship-devops` name `ship-vuln-scan` for dependency changes; that still holds, and a dispatched run now answers in the caller's format.
+
+## The maintainer's rulings (2026-12-09 and 2026-12-10)
+
+- **The revisions to V4 to V10: accepted** ("good", "all good").
+- **Scanner commands asking each time: changed.** "It should be able to handle approvals based on determining impact and if it is destructive. I do not want to be prompted each time." A skill cannot judge impact while it runs; it can only pre-approve fixed command shapes. So both skills now pre-approve the invocations that only read and run nothing from the project: `osv-scanner`, `trivy fs` and `trivy config`, `grype dir:`, `gitleaks` with `--redact` first, `npm audit --json`, `pnpm audit --json`, `npm ls`, `npm explain`, `pip-audit -r … --no-deps --disable-pip`, the version checks, `mktemp -d`, and `git status`, `log`, `diff`, `show`, `ls-files`. Still asking, on purpose: image scans (they can pull), `trufflehog` (its output holds secrets), `yarn` (runs the repository's plug-ins), `checkov` (can load check code from the repository), a `pip-audit` that resolves, and everything that installs or changes a file, including every fix.
+- `npm audit` and `pnpm audit` only print, and a shell redirect to a file outside the project asks the user, so `vuln_scan.py summarise` now reads standard input (`-`) and keeps a copy with `--save`.
+- Checked on 2026-12-10 in a headless session with permission prompts refused: a scan with `npm audit` ran end to end with no prompt. The one refusal was `git -C <path> ls-files`, a form the patterns do not cover. Only `npm` and `pnpm` are installed on the machine it was checked on; the other scanners' patterns are untested.
 
 ## Revisit Triggers
 

@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-10-05
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "ship-tested-code 1.1.1 rewrite: would the test fail if the behaviour were wrong; integrity when writing tests (T1-T12)"
 paths: [skills/tested-code/*, plugins/shipit/*]
 ---
@@ -54,6 +54,10 @@ There was no earlier decision note for this skill. The user has been told what w
 - `SKILL.md` is about 3,900 words, larger than 1.1.0's 1,800 (whose references added about 8,000 when read) and larger than `ship-clean-code`. The growth is in the writing section. Reviewers' cut lists were applied; later additions took the space back.
 - The opening rules are near-identical in `ship-clean-code` and `ship-tested-code`. A change to one should be considered for the other, and for the rubric skills still to come.
 - Reviews no longer recommend tools, test styles or coverage targets.
+
+## The maintainer's ruling (2026-12-09)
+
+Asked whether the removals were acceptable, the maintainer asked what "removed" meant and was given the list (the catalogue and its codes, the fixed rules and tool mandates, the override file's power to switch findings off, the long reference file and the human-facing sections; for `secure-code` also the verdict). They had not answered further when this was written, so the removals stand as the current approach, not as a confirmed decision.
 
 ## Revisit Triggers
 
