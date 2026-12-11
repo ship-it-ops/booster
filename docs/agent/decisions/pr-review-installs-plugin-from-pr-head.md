@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-05-25
-updated: 2026-11-02
+updated: 2026-12-10
 author: claude-session-2026-05-25
 tags: [pr-review-workflow, github-action, security, dogfooding]
 importance: core
@@ -46,3 +46,7 @@ Use the local path: `plugin_marketplaces: '.'`.
 - [plugin-without-commands-runs-silently](../scars/plugin-without-commands-runs-silently.md) — one of the regressions a local-checkout install would have caught on the *introducing* PR.
 - [plugin-command-discovery](../patterns/plugin-command-discovery.md) — the layout the action expects when installing from a path.
 - [ship-reviewed-prs-refresh](ship-reviewed-prs-refresh.md) — kept in the 1.3.2 rewrite; the workflow now asks for a comment-only review when a pull request changes the reviewer.
+
+## Update 2026-12-10
+
+With the skills in one `shipit` plugin ([one-shipit-plugin-replaces-per-skill-plugins](one-shipit-plugin-replaces-per-skill-plugins.md)), what the workflow installs from the pull request's checkout is the whole plugin: all eleven skills, which the reviewer loads as siblings, and the session-start hook, which runs `skills/agent-context/scripts/agent_context.py`. The wrappers are symlinks, so a change to any skill appears under `skills/`, not under `plugins/`. The workflow's comment-only path list is therefore `skills plugins` (it was the reviewer's own two folders), and `review_pr.py` counts `plugins/shipit/*` as review tooling. Not checked: whether the action's session actually runs a plugin's SessionStart hook. Everything else in this note stands, including that the request for a comment-only review is made to code the pull request supplies.
