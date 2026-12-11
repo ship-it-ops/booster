@@ -291,7 +291,8 @@ def validate_no_stray_skill_dirs(errors: Errors) -> None:
     if not SKILLS_DIR.is_dir():
         return
     for p in sorted(SKILLS_DIR.iterdir()):
-        if p.is_dir() and p.name not in IGNORED_ENTRIES and not (p / "SKILL.md").exists():
+        # Hidden directories are tools' caches (.pytest_cache, .ruff_cache), not skills.
+        if p.is_dir() and not p.name.startswith(".") and p.name not in IGNORED_ENTRIES and not (p / "SKILL.md").exists():
             errors.add("Missing SKILL.md", f"skills/{p.name}/SKILL.md does not exist")
 
 

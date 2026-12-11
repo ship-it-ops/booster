@@ -2,7 +2,7 @@
 
 Flags and output change between versions, and several of these tools were restructured recently. Run the tool's own `--version` first; read its `--help` when it rejects a flag given here, and where they disagree, the tool is right. `OUT` below stands for a file in the session's scratch or temp directory, never in the repository.
 
-`vuln_scan.py run SCANNER TARGET --out OUT` starts the forms marked **run** below with exactly those arguments and is the way to run them without a permission prompt; any other form is typed by hand and asks the user. It passes `--no-call-analysis=all` to `osv-scanner`, so no build tooling runs; if your version rejects that flag, `run` reports no result and you type the command with the flag your version's help names.
+`vuln_scan.py run SCANNER TARGET --out OUT` starts the forms marked **run** below with exactly those arguments and is the way to run them without a permission prompt; any other form is typed by hand and asks the user. With `--no-repo-config` it also passes an empty configuration (and for trivy an empty ignore file), which is the pass that hides nothing; without it the repository's ignore files are honoured and the output says so. It passes `--ignore-pnpmfile` to `pnpm audit`, so the project's `.pnpmfile.cjs` is not run, and `--no-call-analysis=all` to `osv-scanner`, so no build tooling runs; if your version rejects that flag, `run` reports no result and you type the command with the flag your version's help names.
 
 For every tool: a non-zero exit can mean "found something" or "failed". Write JSON to `OUT` and run `vuln_scan.py summarise OUT`; if it refuses the file, the run was an error and the target is not checked.
 

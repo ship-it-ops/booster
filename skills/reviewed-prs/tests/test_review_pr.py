@@ -382,7 +382,8 @@ class SeededPullRequest(Base):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("`lenses.security` must be", out)
         self.assertIn("unknown lens 'style'", out)
-        for bare in ("not applicable", "not applicable:", "not applicables", "not applicable to this"):
+        for bare in ("not applicable", "not applicable:", "not applicables", "not applicable to this", "not applicable: -",
+                     "not applicable — —", "not applicable::", "not applicable-ish thing"):
             review = base_review(lenses=dict(ALL_LENSES, tests=bare))
             p = self.run_script("check", self.review(review), "--dir", self.work)
             self.assertNotEqual(p.returncode, 0, bare)

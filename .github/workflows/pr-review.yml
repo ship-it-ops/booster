@@ -33,7 +33,10 @@ jobs:
     # token is read-only, and runs a bot opened or triggered (Dependabot, an
     # app pushing to a person's pull request): those get no Anthropic secret
     # or the review action refuses the bot actor, so the job could only fail
-    # without reviewing anything.
+    # without reviewing anything. A commit a bot pushes to a person's pull
+    # request is therefore NOT reviewed, and a skipped job passes a required
+    # check: keep "dismiss stale pull request approvals when new commits are
+    # pushed" on in branch protection so an earlier approval does not cover it.
     if: >-
       github.event.pull_request.draft == false &&
       github.event.pull_request.user.type != 'Bot' &&

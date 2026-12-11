@@ -903,7 +903,9 @@ def lens_status(value):
     text = str(value or "").strip()
     if text.lower() == LENS_REVIEWED:
         return True, ""
-    m = re.match(r"(?i)%s\s*[:—-]\s*(\S.*)$" % re.escape(LENS_NOT_APPLICABLE), text, re.S)
+    # A separator, then a reason with at least one letter or digit. A hyphen counts as a separator
+    # only after a space, so "not applicable-ish" is not read as a reason.
+    m = re.match(r"(?i)%s(?:\s*[:—]|\s+-)\s*(.*\w.*)$" % re.escape(LENS_NOT_APPLICABLE), text, re.S)
     if m:
         return False, " ".join(m.group(1).split())
     return None

@@ -41,6 +41,11 @@ concurrency:
 jobs:
   review:
     name: Claude Code Review
+    # Drafts, forks, and runs a bot opened or triggered are skipped (a bot's run
+    # gets no secret, or the review action refuses its actor). A commit a bot
+    # pushes to a person's pull request is therefore not reviewed, and a skipped
+    # job passes a required check: turn on "dismiss stale pull request approvals
+    # when new commits are pushed" so an earlier approval does not cover it.
     if: >-
       github.event.pull_request.draft == false &&
       github.event.pull_request.user.type != 'Bot' &&
