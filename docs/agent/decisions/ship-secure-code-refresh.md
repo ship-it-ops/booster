@@ -4,7 +4,7 @@ status: active
 created: 2026-10-05
 updated: 2026-12-10
 summary: "ship-secure-code 1.0.1 rewrite: a finding is a traced path, no verdicts, nothing in the repo can switch a finding off, writing guidance (S1-S12)"
-paths: [skills/secure-code/*, plugins/shipit/*]
+paths: [skills/ship-secure-code/*, plugins/shipit/*]
 ---
 
 # `ship-secure-code` 1.0.1: the full rewrite, what changed, and why

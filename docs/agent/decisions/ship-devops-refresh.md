@@ -4,7 +4,7 @@ status: active
 created: 2026-10-08
 updated: 2026-12-10
 summary: "ship-devops 0.2.1 rewrite: what breaks when and for whom, run rules by what a command touches, writing guidance, no verdicts (V1-V12)"
-paths: [skills/devops/*, plugins/shipit/*]
+paths: [skills/ship-devops/*, plugins/shipit/*]
 ---
 
 # `ship-devops` 0.2.1: the full rewrite, what changed, and why

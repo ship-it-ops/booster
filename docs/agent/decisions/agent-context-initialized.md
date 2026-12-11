@@ -29,7 +29,7 @@ Adopt `docs/agent/` as the dynamic agent-memory layer for the booster repo. Comm
 
 - The next agent on this repo can read `MANIFEST.md` + `status/` and walk in with context instead of re-deriving it.
 - We dogfood the very skill this repo ships, which surfaces friction in the workflow we're asking users to adopt.
-- One more folder to maintain. Mitigated by the anti-bloat rules in [SKILL.md](../../../skills/agent-context/SKILL.md) — incremental writes, 5-minute rule, prune stale `status/` entries.
+- One more folder to maintain. Mitigated by the anti-bloat rules in [SKILL.md](../../../skills/ship-agent-context/SKILL.md) — incremental writes, 5-minute rule, prune stale `status/` entries.
 
 ## Revisit Triggers
 

@@ -4,7 +4,7 @@ status: active
 created: 2026-10-08
 updated: 2026-12-10
 summary: "ship-vuln-scan 0.1.1 and ship-vuln-fix 0.2.1 rewrite: only what a tool returned, two scripts, what the repo hides, mechanical fixes proved by rescan (W1-W13); revises V4-V10"
-paths: [skills/vuln-scan/*, skills/vuln-fix/*, plugins/shipit/*]
+paths: [skills/ship-vuln-scan/*, skills/ship-vuln-fix/*, plugins/shipit/*]
 ---
 
 # `ship-vuln-scan` 0.1.1 and `ship-vuln-fix` 0.2.1: the full rewrite, what changed, and why

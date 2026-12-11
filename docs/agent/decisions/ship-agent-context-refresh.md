@@ -4,7 +4,7 @@ status: active
 created: 2026-10-05
 updated: 2026-12-10
 summary: "ship-agent-context 1.2.1 rewrite: digest hook, notes as a colleague's notes, script-checked hand-offs, generated index (C1-C12)"
-paths: [skills/agent-context/*, plugins/shipit/*]
+paths: [skills/ship-agent-context/*, plugins/shipit/*]
 ---
 
 # `ship-agent-context` 1.2.1: the full rewrite, what changed from the earlier design, and why

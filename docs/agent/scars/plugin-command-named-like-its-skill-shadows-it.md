@@ -9,7 +9,7 @@ paths: [plugins/*/commands/*]
 
 # A plugin command with the plugin's own name shadows its skill
 
-> Changed 2026-12-09: with every skill in the one `shipit` plugin ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)), the tripwire is wider. A command in `plugins/shipit/commands/` named like any skill under `plugins/shipit/skills/` takes that skill's slot. `scripts/validate-skills.py` now fails on it ("Command shadows a skill"). The executor's command is `/shipit:build` and its skill is `/shipit:execute`.
+> Changed 2026-12-09: with every skill in the one `shipit` plugin ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)), the tripwire is wider. A command in `plugins/shipit/commands/` named like any skill under `plugins/shipit/skills/` takes that skill's slot. `scripts/validate-skills.py` now fails on it ("Command shadows a skill"). The executor's command is `/shipit:build` and its skill is `/shipit:ship-execute`.
 
 ## What happened
 

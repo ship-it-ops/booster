@@ -4,7 +4,7 @@ status: active
 created: 2026-10-22
 updated: 2026-10-22
 summary: "What ran live after the refresh: hooks, pre-approved commands, a trigger survey, and the planner and executor end to end on a real change; four defects found and fixed, what is still untested"
-paths: [plugins/*, skills/*/SKILL.md, skills/execute/workflows/*]
+paths: [plugins/*, skills/*/SKILL.md, skills/ship-execute/workflows/*]
 ---
 
 # Live tests of the refreshed skills through the plugins, headless, 2026-10-22

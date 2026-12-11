@@ -4,7 +4,7 @@ status: active
 created: 2026-10-08
 updated: 2026-11-02
 summary: "ship-debugged-code 1.0.1 rewrite: one test for fixed, run and working-tree rules, confirmed against likely, short honest reports (G1-G12)"
-paths: [skills/debugged-code/*, plugins/shipit/*]
+paths: [skills/ship-debugged-code/*, plugins/shipit/*]
 ---
 
 # `ship-debugged-code` 1.0.1: the full rewrite, what changed, and why

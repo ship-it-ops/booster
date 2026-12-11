@@ -4,7 +4,7 @@ status: active
 created: 2026-10-05
 updated: 2026-12-10
 summary: "ship-clean-code 1.1.1 rewrite: one test and three rules, severity by consequence, caller's format wins, restraint when writing (K1-K14)"
-paths: [skills/clean-code/*, plugins/shipit/*]
+paths: [skills/ship-clean-code/*, plugins/shipit/*]
 ---
 
 # `ship-clean-code` 1.1.1: the full rewrite, what changed, and why
