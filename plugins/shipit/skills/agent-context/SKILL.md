@@ -1,1 +1,0 @@
-../../../../skills/agent-context/SKILL.md

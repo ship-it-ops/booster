@@ -1,6 +1,6 @@
 name: PR Review
 
-# Dogfoods the shipit plugin's reviewed-prs skill against PRs to this repository so we
+# Dogfoods the shipit plugin's ship-reviewed-prs skill against PRs to this repository so we
 # notice regressions before they ship to downstream consumers (e.g. ShipIt-AI).
 #
 # Required repo secret: CLAUDE_CODE_OAUTH_TOKEN
@@ -81,7 +81,7 @@ jobs:
           # before workflows run for outside contributors (see the header).
           # The whole shipit plugin is installed from this checkout: every skill
           # in it (the reviewer loads its siblings) and its session-start hook,
-          # which runs skills/agent-context/scripts/agent_context.py. The plugin
+          # which runs skills/ship-agent-context/scripts/agent_context.py. The plugin
           # wraps skills/ through symlinks, so a change to any skill shows up
           # under skills/, not under plugins/.
           if git diff --name-only "origin/$base...HEAD" -- skills plugins .claude .claude-plugin .mcp.json .github CLAUDE.md AGENTS.md | grep -q .; then
@@ -147,7 +147,7 @@ jobs:
         run: |
           result="$RUNNER_TEMP/ship-review/result.json"
           if [ ! -f "$result" ]; then
-            echo "::error::shipit:reviewed-prs did not post a review (no result file)."
+            echo "::error::ship-reviewed-prs did not post a review (no result file)."
             exit 1
           fi
           cat "$result"
@@ -155,7 +155,7 @@ jobs:
           skipped="$(jq -r '.skipped // ""' "$result")"
           event="$(jq -r '.event // ""' "$result")"
           if [ "$posted" != "true" ] && [ "$skipped" != "already-reviewed" ] && [ "$skipped" != "closed" ]; then
-            echo "::error::shipit:reviewed-prs did not post a review: $(jq -r '(.notes // []) | join(" ")' "$result")"
+            echo "::error::ship-reviewed-prs did not post a review: $(jq -r '(.notes // []) | join(" ")' "$result")"
             exit 1
           fi
           echo "::notice::Review verdict: $(jq -r '.verdict // "none"' "$result") (posted as ${event:-nothing}${skipped:+, $skipped})"

@@ -1,10 +1,10 @@
 ---
 description: Show, search, check or tidy this repository's docs/agent/ notes, or record or forget a standing instruction.
 argument-hint: "[show | find <topic or path> | check | tidy | note <what to record> | remember <rule> | forget <rule> | init]"
-allowed-tools: Skill, Read, Write(docs/agent/**), Edit(docs/agent/**), Grep, Glob, AskUserQuestion, Bash(python3 *agent-context/scripts/agent_context.py*), Bash(git status --porcelain*)
+allowed-tools: Skill, Read, Write(docs/agent/**), Edit(docs/agent/**), Grep, Glob, AskUserQuestion, Bash(python3 *ship-agent-context/scripts/agent_context.py*), Bash(git status --porcelain*)
 ---
 
-Work with this repository's `docs/agent/` notes using the `shipit:agent-context` skill. Load the skill with the Skill tool first and follow it.
+Work with this repository's `docs/agent/` notes using the `ship-agent-context` skill. Load the skill with the Skill tool first and follow it.
 
 Arguments: $ARGUMENTS
 

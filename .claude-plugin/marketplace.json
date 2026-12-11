@@ -11,7 +11,7 @@
     {
       "name": "shipit",
       "source": "./plugins/shipit",
-      "description": "The Ship-It engineering skills in one plugin, each invoked as /shipit:<skill>: agent-context (notes for the next agent in docs/agent/, with a session-start digest), better-plans and execute (write a reviewed implementation plan, then build it task by task), clean-code, tested-code, debugged-code, secure-code and devops (review and write code, tests, fixes, security-sensitive code and delivery pipelines), reviewed-prs (GitHub pull-request review, locally or unattended in CI), and vuln-scan and vuln-fix (find and fix known vulnerabilities in dependencies). Commands: /shipit:plan, /shipit:build, /shipit:review-pr, /shipit:notes.",
+      "description": "The Ship-It engineering skills in one plugin, each invoked as /shipit:<skill>: ship-agent-context (notes for the next agent in docs/agent/, with a session-start digest), ship-better-plans and ship-execute (write a reviewed implementation plan, then build it task by task), ship-clean-code, ship-tested-code, ship-debugged-code, ship-secure-code and ship-devops (review and write code, tests, fixes, security-sensitive code and delivery pipelines), ship-reviewed-prs (GitHub pull-request review, locally or unattended in CI), and ship-vuln-scan and ship-vuln-fix (find and fix known vulnerabilities in dependencies). Commands: /shipit:plan, /shipit:build, /shipit:review-pr, /shipit:notes.",
       "version": "1.4.0",
       "author": {
         "name": "ship-it-ops"

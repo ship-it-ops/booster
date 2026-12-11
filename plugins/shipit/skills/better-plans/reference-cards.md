@@ -1,1 +1,0 @@
-../../../../skills/better-plans/reference-cards.md

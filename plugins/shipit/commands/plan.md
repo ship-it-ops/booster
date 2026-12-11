@@ -3,7 +3,7 @@ description: Write an implementation plan grounded in the codebase and reviewed 
 argument-hint: "[ultra] <what you want to plan>"
 ---
 
-Use the **shipit:better-plans** skill to plan the work described below.
+Use the **ship-better-plans** skill to plan the work described below.
 
 Arguments: `$ARGUMENTS`
 

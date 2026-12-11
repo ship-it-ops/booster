@@ -79,15 +79,15 @@ Checks performed:
       expected-output.md
 
   TOOL POLICY
-    - Skills that must pre-approve nothing beyond reading (clean-code,
-      tested-code, secure-code, devops, debugged-code)
+    - Skills that must pre-approve nothing beyond reading (ship-clean-code,
+      ship-tested-code, ship-secure-code, ship-devops, ship-debugged-code)
       declare only Read/Grep/Glob, so loading one never pre-approves a write
       or a command. (`allowed-tools` pre-approves; it does not restrict what
       the session can do: some of these skills edit and run things, through
-      the user's own permission prompts. reviewed-prs is the
+      the user's own permission prompts. ship-reviewed-prs is the
       orchestrator and is intentionally exempt.)
-    - vuln-scan is detect-only: may run scanners (Bash) but must not
-      declare Write/Edit (remediation is vuln-fix's job).
+    - ship-vuln-scan is detect-only: may run scanners (Bash) but must not
+      declare Write/Edit (remediation is ship-vuln-fix's job).
 
 Exit codes:
   0 — all checks pass
@@ -866,22 +866,22 @@ def validate_fixture_parity(errors: Errors, skill_dirs: list[Path]) -> None:
 #   1. The pure-rubric REVIEW skills never pre-approve write/exec access. A
 #      future copy-paste must not silently let a "this only reads my code" skill
 #      edit files or run commands without a permission prompt. (The frontmatter
-#      pre-approves tools; it does not stop a session from using others.) NOTE: reviewed-prs is intentionally NOT in
+#      pre-approves tools; it does not stop a session from using others.) NOTE: ship-reviewed-prs is intentionally NOT in
 #      this set — it is the orchestrator (declares Agent and scoped Bash to
 #      dispatch reviewers and post through its script). The guarded set is the four pure-rubric
-#      depth skills plus debugged-code, which runs and edits while debugging and must do
+#      depth skills plus ship-debugged-code, which runs and edits while debugging and must do
 #      so through the user's own permission prompts, never through a pre-approval.
-#   2. vuln-scan is detect-only: it may run scanners (Bash) but must not
-#      declare Write/Edit. Remediation (editing manifests) is vuln-fix.
+#   2. ship-vuln-scan is detect-only: it may run scanners (Bash) but must not
+#      declare Write/Edit. Remediation (editing manifests) is ship-vuln-fix.
 
 READ_ONLY_REVIEW_SKILLS = {
-    "clean-code",
-    "tested-code",
-    "secure-code",
-    "devops",
-    "debugged-code",
+    "ship-clean-code",
+    "ship-tested-code",
+    "ship-secure-code",
+    "ship-devops",
+    "ship-debugged-code",
 }
-DETECT_ONLY_SKILL = "vuln-scan"
+DETECT_ONLY_SKILL = "ship-vuln-scan"
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob"}
 WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
 
@@ -959,7 +959,7 @@ def validate_tool_policy(errors: Errors, skill_dirs: list[Path]) -> None:
                 errors.add(
                     "Detection skill declares write tools",
                     f"skills/{name}/SKILL.md: {DETECT_ONLY_SKILL} is detect-only and must not declare "
-                    f"{sorted(writes)}. Editing manifests/lockfiles belongs to vuln-fix.",
+                    f"{sorted(writes)}. Editing manifests/lockfiles belongs to ship-vuln-fix.",
                 )
 
 

@@ -1,1 +1,0 @@
-../../../../skills/reviewed-prs/SKILL.md

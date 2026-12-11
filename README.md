@@ -28,7 +28,7 @@ npx skills add ship-it-ops/booster --skill obsidian-knowledge-graph
 
 Then, once: `python3 <skill>/scripts/vault.py init --vault <path to your vault> --scaffold`, or ask the agent to set it up.
 
-### shipit:agent-context — in-repo memory
+### ship-agent-context — in-repo memory
 
 Notes for the next agent, kept in the repository under `docs/agent/` and committed with the code: decisions and *why*, traps that already cost time, standing instructions from the maintainers, and work left unfinished.
 
@@ -44,33 +44,33 @@ Notes for the next agent, kept in the repository under `docs/agent/` and committ
 /plugin install shipit@booster
 
 # Or, manual install of this one skill (no bundled hook — see SKILL.md for the CLAUDE.md anchor workaround)
-npx skills add ship-it-ops/booster --skill agent-context
+npx skills add ship-it-ops/booster --skill ship-agent-context
 ```
 
 The two are independent. Use the in-repo one for what should travel with a repository and its branches, and the Obsidian one for what should travel with you across repositories. When a repository has `docs/agent/`, the Obsidian skill writes nothing about that repository.
 
 ## Code-Quality Skills
 
-Production-quality review and engineering-practice skills, migrated here from the former `ship-it-ops/ship-code` marketplace and shipped together in the one `shipit` plugin. They compose: `shipit:reviewed-prs` and `shipit:execute` load the others for depth when they are installed (security → `shipit:secure-code`, infra → `shipit:devops`, restructuring and code quality → `shipit:clean-code`, tests → `shipit:tested-code`).
+Production-quality review and engineering-practice skills, migrated here from the former `ship-it-ops/ship-code` marketplace and shipped together in the one `shipit` plugin. They compose: `ship-reviewed-prs` and `ship-execute` load the others for depth when they are installed (security → `ship-secure-code`, infra → `ship-devops`, restructuring and code quality → `ship-clean-code`, tests → `ship-tested-code`).
 
 | Skill | What it covers |
 |-------|----------------|
-| **shipit:clean-code** | Code-quality review and clean-up judged against the project's own conventions: findings rated by consequence and verified first, changes that stay inside the request. Any language, with notes for Python, TypeScript/JavaScript and Java |
-| **shipit:tested-code** | Test review and test writing judged by one question: would this test fail if the behaviour were wrong? Finds tests that cannot fail, pin a defect or test the mocks; never bends a test or the code to get to green; fits the project's own framework |
-| **shipit:debugged-code** | Finding the real cause of a failure and fixing it: a fix is done when the failure was seen, explained, removed and seen gone; the symptom is never silenced, uncommitted work is left alone, and what was not verified is said |
-| **shipit:secure-code** | Security review and security-sensitive coding: findings are traced paths (who, how, what they gain), missing authorization is looked for first, coverage is always stated, and a control is never weakened to make something work |
-| **shipit:reviewed-prs** | Pull-request review: reads the change against its intent, the surrounding code and the existing threads, verifies each finding, and posts one review with inline comments and a computed verdict; asks before posting locally, runs unattended in CI |
-| **shipit:devops** | Review and writing of pipelines, images, manifests, infrastructure code and migrations: a finding says what breaks, when and for whom; coverage is always stated; a gate is never weakened to get to green and nothing is run against real state |
-| **shipit:vuln-scan** | Finding known, published vulnerabilities in dependencies, images and committed secrets: runs the scanners already installed in modes that only read (or asks api.osv.dev about the lock files), reports only what a tool returned, says what was and was not checked and what the repository's ignore files hide; a script refuses an error as a result, compares scans and checks what a lock file change brought in |
-| **shipit:vuln-fix** | Fixing them: applies the mechanical fixes (a lock-file update in range, a minimal bump, the parent), checks what each change brings with it before anything is installed, and proves closure with the same scan and the tests; major upgrades and new install scripts are advised, not applied; never forces, never hides a finding, never touches uncommitted work |
+| **ship-clean-code** | Code-quality review and clean-up judged against the project's own conventions: findings rated by consequence and verified first, changes that stay inside the request. Any language, with notes for Python, TypeScript/JavaScript and Java |
+| **ship-tested-code** | Test review and test writing judged by one question: would this test fail if the behaviour were wrong? Finds tests that cannot fail, pin a defect or test the mocks; never bends a test or the code to get to green; fits the project's own framework |
+| **ship-debugged-code** | Finding the real cause of a failure and fixing it: a fix is done when the failure was seen, explained, removed and seen gone; the symptom is never silenced, uncommitted work is left alone, and what was not verified is said |
+| **ship-secure-code** | Security review and security-sensitive coding: findings are traced paths (who, how, what they gain), missing authorization is looked for first, coverage is always stated, and a control is never weakened to make something work |
+| **ship-reviewed-prs** | Pull-request review: reads the change against its intent, the surrounding code and the existing threads, verifies each finding, and posts one review with inline comments and a computed verdict; asks before posting locally, runs unattended in CI |
+| **ship-devops** | Review and writing of pipelines, images, manifests, infrastructure code and migrations: a finding says what breaks, when and for whom; coverage is always stated; a gate is never weakened to get to green and nothing is run against real state |
+| **ship-vuln-scan** | Finding known, published vulnerabilities in dependencies, images and committed secrets: runs the scanners already installed in modes that only read (or asks api.osv.dev about the lock files), reports only what a tool returned, says what was and was not checked and what the repository's ignore files hide; a script refuses an error as a result, compares scans and checks what a lock file change brought in |
+| **ship-vuln-fix** | Fixing them: applies the mechanical fixes (a lock-file update in range, a minimal bump, the parent), checks what each change brings with it before anything is installed, and proves closure with the same scan and the tests; major upgrades and new install scripts are advised, not applied; never forces, never hides a finding, never touches uncommitted work |
 
 ```bash
-/plugin install shipit@booster   # every skill above, plus agent-context, better-plans and execute
+/plugin install shipit@booster   # every skill above, plus ship-agent-context, ship-better-plans and ship-execute
 ```
 
-One plugin holds all of them, so each skill is `/shipit:<skill>` (`/shipit:clean-code`, `/shipit:secure-code`, ...). It also adds four commands: `/shipit:plan`, `/shipit:build`, `/shipit:review-pr` and `/shipit:notes`.
+One plugin holds all of them, so each skill is `/shipit:<skill>` (`/shipit:ship-clean-code`, `/shipit:ship-secure-code`, ...). It also adds four commands: `/shipit:plan`, `/shipit:build`, `/shipit:review-pr` and `/shipit:notes`.
 
-> **Upgrading from the per-skill plugins** (`ship-clean-code@booster`, `ship-reviewed-prs@booster`, ...): those eleven plugins are gone. Uninstall them, run `/plugin marketplace update booster`, and install `shipit@booster`. Skills lost the `ship-` prefix, so `/ship-reviewed-prs:review-pr` is now `/shipit:review-pr` and CI that names a plugin or command needs the new names. Files the skills read in your repository keep their names (`.claude/ship-reviewed-prs.json`, the review markers, the `.git/ship-execute/` ledger).
+> **Upgrading from the per-skill plugins** (`ship-clean-code@booster`, `ship-reviewed-prs@booster`, ...): those eleven plugins are gone. Uninstall them, run `/plugin marketplace update booster`, and install `shipit@booster`. Skill names are unchanged, so `/ship-clean-code:ship-clean-code` is now `/shipit:ship-clean-code`, and the command `/ship-reviewed-prs:review-pr` is now `/shipit:review-pr`; and CI that names a plugin or command needs the new names. Files the skills read in your repository keep their names (`.claude/ship-reviewed-prs.json`, the review markers, the `.git/ship-execute/` ledger).
 
 ## Installation
 
@@ -90,7 +90,7 @@ This repo is a Claude Code plugin marketplace. Add it once and get access to all
 /plugin marketplace list booster
 ```
 
-> **Why this path is recommended**: Some skills (notably `shipit:agent-context`) ship a bundled SessionStart hook for guaranteed activation. **Only the marketplace install path activates bundled hooks** — Options 2–7 below install the skill files but skip the hook layer. If a skill's auto-activation matters to you, use Option 1.
+> **Why this path is recommended**: Some skills (notably `ship-agent-context`) ship a bundled SessionStart hook for guaranteed activation. **Only the marketplace install path activates bundled hooks** — Options 2–7 below install the skill files but skip the hook layer. If a skill's auto-activation matters to you, use Option 1.
 
 To auto-update when we release new skills or improvements:
 ```bash
@@ -111,7 +111,7 @@ You can also configure your project to recommend this marketplace to your team. 
 }
 ```
 
-> **Note for Options 2–7**: These install the skill's files only. They do **not** install plugin-bundled hooks. For `shipit:agent-context` specifically, you can get the same effect by adding one line to the repository's `CLAUDE.md` / `AGENTS.md`: "This repository keeps agent notes in `docs/agent/`. At the start of a session run the shipit:agent-context skill's `agent_context.py digest` and read what it prints."
+> **Note for Options 2–7**: These install the skill's files only. They do **not** install plugin-bundled hooks. For `ship-agent-context` specifically, you can get the same effect by adding one line to the repository's `CLAUDE.md` / `AGENTS.md`: "This repository keeps agent notes in `docs/agent/`. At the start of a session run the ship-agent-context skill's `agent_context.py digest` and read what it prints."
 
 ### Option 2: npx (one command, single skill)
 

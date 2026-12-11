@@ -1,1 +1,0 @@
-../../../../skills/clean-code/SKILL.md

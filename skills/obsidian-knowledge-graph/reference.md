@@ -57,7 +57,7 @@ Write the sections that have something in them, and leave out the rest.
 | The fact | Where |
 |----------|-------|
 | A rule for everyone working in one repository | That repository's `CLAUDE.md` or `AGENTS.md` (propose it; a maintainer decides) |
-| Anything about one repository that has a `docs/agent/` folder, its rules included | That folder (the `shipit:agent-context` skill). This skill writes nothing for it |
+| Anything about one repository that has a `docs/agent/` folder, its rules included | That folder (the `ship-agent-context` skill). This skill writes nothing for it |
 | A lesson that applies across projects; the user's own preferences; knowledge about a project with no notes of its own | The vault |
 | Where the vault is | The skill's own setting (`vault.py init`). Not the harness's memory |
 | A secret | A password manager. Nowhere here. |

@@ -1,1 +1,0 @@
-../../../../skills/execute/SKILL.md

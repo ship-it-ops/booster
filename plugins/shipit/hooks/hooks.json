@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/agent-context/scripts/agent_context.py\" digest 2>/dev/null || true"
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/ship-agent-context/scripts/agent_context.py\" digest 2>/dev/null || true"
           }
         ]
       }

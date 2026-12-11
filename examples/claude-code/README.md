@@ -4,7 +4,7 @@
 
 ### 1. Install a skill
 
-The recommended path in Claude Code is the plugin marketplace — it's the only mechanism that activates plugin-bundled hooks (e.g., `shipit:agent-context`'s auto-activation hook):
+The recommended path in Claude Code is the plugin marketplace — it's the only mechanism that activates plugin-bundled hooks (e.g., `ship-agent-context`'s auto-activation hook):
 
 ```bash
 # One-time: register the marketplace
