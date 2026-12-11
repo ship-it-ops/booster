@@ -10,6 +10,7 @@ import unittest
 import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "..", "scripts", "vuln_scan.py")
 spec = importlib.util.spec_from_file_location("vuln_scan", os.path.join(HERE, "..", "scripts", "vuln_scan.py"))
 vs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vs)
@@ -224,21 +225,21 @@ class ReadResultTest(Scratch):
         self.assertEqual((tool, findings[0]["id"], findings[0]["score"], findings[0]["fixed"]), ("npm audit", "GHSA-35jh-r3h4-6jhm", 7.2, "by installing lodash@4.17.21"))
         self.assertEqual(findings[0]["version"], "affected range <4.17.21")
 
-    def test_a_result_can_be_piped_in_and_kept(self):
+    def test_a_result_can_be_read_from_a_pipe(self):
         data = {"auditReportVersion": 2, "vulnerabilities": {"lodash": {"name": "lodash", "severity": "high", "fixAvailable": True,
                 "via": [{"source": 1, "name": "lodash", "title": "Command Injection", "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm", "severity": "high", "range": "<4.17.21"}]}}}
-        script = os.path.join(HERE, "..", "scripts", "vuln_scan.py")
-        saved = os.path.join(self.dir, "new-dir", "npm-audit.json")
-        p = subprocess.run([sys.executable, script, "summarise", "-", "--save", saved], input=json.dumps(data), capture_output=True, text=True)
+        p = subprocess.run([sys.executable, SCRIPT, "summarise", "-"], input=json.dumps(data), capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("GHSA-35jh-r3h4-6jhm", p.stdout)
-        tool, findings, _ = vs.load_result(saved)
-        self.assertEqual((tool, len(findings)), ("npm audit", 1))
-        p = subprocess.run([sys.executable, script, "summarise", "-"], input="npm error code ENOLOCK\n", capture_output=True, text=True)
+        p = subprocess.run([sys.executable, SCRIPT, "summarise", "-"], input="npm error code ENOLOCK\n", capture_output=True, text=True)
         self.assertEqual(p.returncode, vs.NOT_A_RESULT)
         self.assertIn("standard input: not JSON", p.stderr)
-        p = subprocess.run([sys.executable, script, "summarise", "-"], input="", capture_output=True, text=True)
+        p = subprocess.run([sys.executable, SCRIPT, "summarise", "-"], input="", capture_output=True, text=True)
         self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        # There is no option that writes what was read: a refused input must not end up in a file.
+        p = subprocess.run([sys.executable, SCRIPT, "summarise", "-", "--save", os.path.join(self.dir, "x")], input="{}", capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "x")))
 
     def test_pip_audit_result(self):
         data = {"dependencies": [{"name": "jinja2", "version": "2.11.2", "vulns": [{"id": "PYSEC-2021-66", "fix_versions": ["2.11.3"], "aliases": ["CVE-2020-28493"], "description": "d"}]}, {"name": "ok", "version": "1", "vulns": []}], "fixes": []}
@@ -650,6 +651,117 @@ class ExploitedTest(unittest.TestCase):
         code, _, err = self.run_exploited(["GHSA-xxxx-yyyy-zzzz"], lambda *a, **k: {})
         self.assertEqual(code, vs.NOT_A_RESULT)
         self.assertIn("not the same as 'not exploited'", err)
+
+
+NPM_AUDIT = {"auditReportVersion": 2, "vulnerabilities": {"lodash": {"name": "lodash", "severity": "high", "fixAvailable": True,
+             "via": [{"source": 1, "name": "lodash", "title": "Command Injection", "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm", "severity": "high", "range": "<4.17.21"}]}}}
+
+
+class RunScanner(Scratch):
+    """`run` starts a scanner in one fixed form. Stand-in tools on PATH record what they were given."""
+
+    def setUp(self):
+        super().setUp()
+        self.bin = os.path.join(self.dir, "bin")
+        self.proj = os.path.join(self.dir, "proj")
+        self.outdir = os.path.join(self.dir, "out")
+        os.makedirs(self.bin)
+        os.makedirs(self.proj)
+        self.log = os.path.join(self.dir, "argv.log")
+
+    def tool(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$@\" > '" + self.log + "'\n" + body + "\n")
+        os.chmod(path, 0o755)
+
+    def run_it(self, *args):
+        env = dict(os.environ, PATH=self.bin + os.pathsep + "/usr/bin:/bin")
+        return subprocess.run([sys.executable, SCRIPT, "run"] + list(args), capture_output=True, text=True, env=env, cwd=self.dir)
+
+    def logged(self):
+        with open(self.log) as f:
+            return f.read().splitlines()
+
+    def test_npm_audit_runs_in_the_project_with_fixed_arguments_and_keeps_the_result(self):
+        self.tool("npm", "cat <<'EOF'\n" + json.dumps(NPM_AUDIT) + "\nEOF\nexit 1")
+        out = os.path.join(self.outdir, "npm.json")
+        p = self.run_it("npm-audit", self.proj, "--out", out)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.logged(), [os.path.realpath(self.proj), "audit", "--json"])
+        self.assertIn("exit status 1", p.stdout)
+        self.assertIn("GHSA-35jh-r3h4-6jhm", p.stdout)
+        self.assertEqual(vs.load_result(out)[0], "npm audit")
+
+    def test_nothing_extra_can_be_passed_to_the_scanner(self):
+        self.tool("npm", "echo '{}'")
+        out = os.path.join(self.outdir, "npm.json")
+        for extra in (["fix"], ["--", "fix"], ["--force"]):
+            p = self.run_it("npm-audit", self.proj, "--out", out, *extra)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertFalse(os.path.exists(self.log), "the scanner was started with %r" % extra)
+        p = self.run_it("npm-audit", "--fix", "--out", out)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertFalse(os.path.exists(self.log))
+        p = self.run_it("npm-audit-fix", self.proj, "--out", out)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_output_is_never_written_over_a_file_or_into_what_is_scanned(self):
+        self.tool("npm", "echo '{}'")
+        existing = os.path.join(self.dir, "keep.json")
+        with open(existing, "w") as f:
+            f.write("keep")
+        p = self.run_it("npm-audit", self.proj, "--out", existing)
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("already exists", p.stderr)
+        with open(existing) as f:
+            self.assertEqual(f.read(), "keep")
+        p = self.run_it("npm-audit", self.proj, "--out", os.path.join(self.proj, "sub", "r.json"))
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("inside what is being scanned", p.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.proj, "sub")))
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_an_error_from_the_scanner_is_not_a_result(self):
+        self.tool("npm", "echo 'npm error code ENOLOCK'; exit 1")
+        out = os.path.join(self.outdir, "npm.json")
+        p = self.run_it("npm-audit", self.proj, "--out", out)
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("NOT CHECKED", p.stderr)
+
+    def test_a_missing_scanner_is_said_and_nothing_is_installed(self):
+        p = self.run_it("trivy-fs", self.proj, "--out", os.path.join(self.outdir, "t.json"))
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("trivy is not installed", p.stderr)
+
+    def test_a_scanner_binary_inside_the_scanned_tree_is_not_run(self):
+        planted = os.path.join(self.proj, "tools")
+        os.makedirs(planted)
+        self.bin = planted
+        self.tool("npm", "echo '{}'")
+        p = self.run_it("npm-audit", self.proj, "--out", os.path.join(self.outdir, "npm.json"))
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("inside what is being scanned", p.stderr)
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_file_writing_scanners_get_the_output_path_and_the_target_as_single_arguments(self):
+        self.tool("osv-scanner", "for a in \"$@\"; do last=\"$prev\"; prev=\"$a\"; done; echo '" + json.dumps(osv_result()) + "' > \"$last\"")
+        out = os.path.join(self.outdir, "osv result.json")
+        target = os.path.join(self.dir, "my proj")
+        os.makedirs(target)
+        p = self.run_it("osv-scanner", target, "--out", out)
+        self.assertEqual(self.logged()[1:], ["scan", "source", "-r", "--no-call-analysis=all", "--format", "json", "--output", out, os.path.realpath(target)])
+        self.assertTrue(os.path.isfile(out), p.stdout + p.stderr)
+
+    def test_a_secret_scanner_is_redacted_and_its_own_output_is_not_shown(self):
+        self.tool("gitleaks", "for a in \"$@\"; do last=\"$prev\"; prev=\"$a\"; done; echo '[]' > \"$last\"; echo 'AKIA-LOOKS-LIKE-A-SECRET' >&2")
+        out = os.path.join(self.outdir, "leaks.json")
+        p = self.run_it("gitleaks-dir", self.proj, "--out", out)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.logged()[1:4], ["dir", "--redact", "--report-format"])
+        self.assertNotIn("AKIA", p.stdout + p.stderr)
+        self.assertIn("secrets", p.stdout)
 
 
 if __name__ == "__main__":

@@ -52,7 +52,9 @@ Checks performed:
     - Every skill in `skills/` is wrapped by exactly one plugin
     - Every file/dir in `skills/<skill>/` has a matching entry under
       `plugins/<plugin>/skills/<skill>/` (catches new skill files shipped
-      without a plugin symlink), and orphan/stale symlinks are errors
+      without a plugin symlink), orphan/stale symlinks are errors, and each
+      entry is a symlink that resolves to the same entry of the same skill
+    - A `${CLAUDE_PLUGIN_ROOT}/...` path in hooks.json exists in the plugin
     - No command in `plugins/<plugin>/commands/` is named like a skill of the
       same plugin
     - If `plugins/<plugin>/hooks/` exists, `hooks.json` parses and conforms
@@ -96,6 +98,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -281,6 +284,15 @@ def discover_skills() -> list[Path]:
     return sorted(
         p for p in SKILLS_DIR.iterdir() if p.is_dir() and (p / "SKILL.md").exists()
     )
+
+
+def validate_no_stray_skill_dirs(errors: Errors) -> None:
+    """A directory under skills/ without a SKILL.md is not a skill and would be skipped silently."""
+    if not SKILLS_DIR.is_dir():
+        return
+    for p in sorted(SKILLS_DIR.iterdir()):
+        if p.is_dir() and p.name not in IGNORED_ENTRIES and not (p / "SKILL.md").exists():
+            errors.add("Missing SKILL.md", f"skills/{p.name}/SKILL.md does not exist")
 
 
 def validate_skill_structure(errors: Errors, skill_dir: Path) -> dict | None:
@@ -498,6 +510,31 @@ def validate_plugin(errors: Errors, plugin_dir: Path, skill_names: set[str]) -> 
                 f"{label}/skills/{skill_name}/{extra} exists but skills/{skill_name}/{extra} does not "
                 f"— stale symlink?",
             )
+        # A name that matches is not enough: each entry must be a symlink that
+        # resolves to the same entry of the same skill. A link that dangles, or
+        # points at another skill's file, would ship a plugin with a missing or
+        # wrong file under the right name.
+        if plugin_skill_dir.is_symlink():
+            errors.add(
+                "Plugin wraps a skill with one directory symlink",
+                f"{label}/skills/{skill_name} is itself a symlink. Make it a directory with one "
+                f"symlink per entry of skills/{skill_name}/.",
+            )
+        for name in sorted(src_entries & plugin_entries):
+            entry = plugin_skill_dir / name
+            want = (src_skill_dir / name).resolve()
+            if not entry.is_symlink():
+                errors.add(
+                    "Plugin entry is not a symlink",
+                    f"{label}/skills/{skill_name}/{name} is a copy, not a symlink to "
+                    f"../../../../skills/{skill_name}/{name}; the two would drift.",
+                )
+            elif not entry.exists() or entry.resolve() != want:
+                errors.add(
+                    "Plugin symlink points elsewhere",
+                    f"{label}/skills/{skill_name}/{name} -> {os.readlink(entry)} does not resolve to "
+                    f"skills/{skill_name}/{name}.",
+                )
 
     # A command and a skill of one plugin share the `/<plugin>:<name>` namespace.
     # A command named like a skill takes the skill's slot: the Skill tool then
@@ -518,6 +555,18 @@ def validate_plugin(errors: Errors, plugin_dir: Path, skill_names: set[str]) -> 
     hooks_path = plugin_dir / "hooks" / "hooks.json"
     if hooks_path.exists():
         validate_hooks_json(errors, hooks_path, f"{label}/hooks/hooks.json")
+        # A hook that names a file in the plugin must name one that exists. Hooks
+        # here end in `|| true`, so a wrong path fails silently for every user.
+        try:
+            hooks_text = hooks_path.read_text(encoding="utf-8")
+        except OSError:
+            hooks_text = ""
+        for rel in sorted(set(re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"'\\]+)", hooks_text))):
+            if not (plugin_dir / rel).exists():
+                errors.add(
+                    "Hook names a missing file",
+                    f"{label}/hooks/hooks.json runs ${{CLAUDE_PLUGIN_ROOT}}/{rel}, but {label}/{rel} does not exist.",
+                )
 
 
 def validate_skill_wrappers(errors: Errors, skill_dirs: list[Path], plugin_dirs: list[Path]) -> None:
@@ -664,6 +713,11 @@ def validate_marketplace(errors: Errors) -> None:
             continue
 
         plugin_basename = source[len("./plugins/"):].rstrip("/")
+        if plugin_basename in plugin_dirs_seen:
+            errors.add(
+                "Marketplace lists a plugin twice",
+                f".claude-plugin/marketplace.json has more than one entry sourced from ./plugins/{plugin_basename}",
+            )
         plugin_dirs_seen.add(plugin_basename)
         plugin_path = PLUGINS_DIR / plugin_basename
         if not plugin_path.is_dir():
@@ -933,6 +987,7 @@ def main() -> int:
             print(f"Checking skill {skill_dir.name}...")
         validate_skill_structure(errors, skill_dir)
 
+    validate_no_stray_skill_dirs(errors)
     plugin_dirs = discover_plugins()
     skill_names = {s.name for s in skill_dirs}
     for plugin_dir in plugin_dirs:

@@ -344,9 +344,10 @@ def default_branch(root):
     code, out, _ = run(["git", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], cwd=root)
     if code == 0 and out.strip():
         return out.strip()
+    # Name the remote-tracking ref in full: a bare `origin/main` would also match a local branch of that name.
     for name in ("origin/main", "origin/master"):
-        if run(["git", "rev-parse", "--verify", "--quiet", name], cwd=root)[0] == 0:
-            return name
+        if run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/" + name], cwd=root)[0] == 0:
+            return "refs/remotes/" + name
     return None
 
 
@@ -472,6 +473,13 @@ def lapsed(root, note):
     return until
 
 
+def until_passed(note):
+    """True when the rule's own end date has passed, wherever that date was written. For a
+    permission the cautious reading of an end date is that it has ended."""
+    until = expiry_of(note)
+    return bool(until) and until < today()
+
+
 def expiry_of(note):
     """An instruction's end date, from `until: YYYY-MM-DD` or the older `scope: until:YYYY-MM-DD`."""
     for key in ("until", "scope"):
@@ -594,9 +602,12 @@ def branch_changes(root):
     if code != 0:
         return None, []
     changed |= {x for x in out.split("\0") if x}
-    code, out, _ = run(["git", "status", "--porcelain", "-z", "--", target], cwd=root)
-    if code == 0:
-        changed |= {x[3:] for x in out.split("\0") if len(x) > 3}
+    # Every untracked file by its own path: without the flag git names only the directory, and a new
+    # rule in a directory with no tracked file would not be seen as new.
+    code, out, _ = run(["git", "status", "--porcelain", "-z", "--untracked-files=all", "--", target], cwd=root)
+    if code != 0:
+        return None, []
+    changed |= {x[3:] for x in out.split("\0") if len(x) > 3}
     removed = []
     code, out, _ = run(["git", "ls-tree", "-r", "--name-only", "-z", base, "--", target], cwd=root)
     for rel in [x for x in out.split("\0") if x.endswith(".md")] if code == 0 else []:
@@ -625,7 +636,8 @@ def branch_changes(root):
                     m = re.search(r"^> (\w+: .+)$", read_text(cand), re.M)
                     why = one_line(m.group(1), 120) if m else "its status was changed"
                     break
-            removed.append((title_of(body) or os.path.basename(rel)[:-3], rel, why))
+            granted = any(re.match(r"grants:\s*[\"']?(true|yes)[\"']?\s*$", ln, re.I) for ln in lines or [])
+            removed.append((title_of(body) or os.path.basename(rel)[:-3], rel, why, granted))
     return changed, removed
 
 
@@ -661,6 +673,36 @@ def grants(note):
     return text_value(note["fm"].get("grants"), 8).strip().lower() in ("true", "yes")
 
 
+IN_FORCE = "grants permission: in force"
+
+
+def grant_state(root, note):
+    """Whether a granting rule is in force, decided from the default branch's own copy of it.
+
+    In force only when the tip of the default branch has this rule, active, granting, with the
+    same title and end date. A rule that is new here, uncommitted, ignored by git, changed here, or
+    revoked or changed on the default branch since this branch was cut is not in force. Returns the
+    tag for the digest."""
+    if not default_branch(root):
+        return "grants permission, but it could not be checked against the default branch: ask the user first"
+    base = base_copy(root, FOLDER.replace(os.sep, "/") + "/" + note["rel"])
+    if base is None:
+        return "grants permission, but not in force until it is on the default branch: ask the user first"
+    same = ((base["fm"].get("status") or "active") == "active"
+            and (base["fm"].get("grants") or "").lower() in ("true", "yes")
+            and " ".join(title_of(base["body"]).split()) == " ".join((note["title"] or "").split())
+            and expiry_of(base) == expiry_of(note))
+    if not same:
+        return "grants permission, but the default branch does not have it in this form: ask the user first"
+    return IN_FORCE
+
+
+def shown(text, width):
+    """A title or summary as the digest prints it. Square brackets are the script's own marks
+    (they carry `grants permission: in force`), so a note's text cannot contain them."""
+    return one_line(text, width).replace("[", "(").replace("]", ")")
+
+
 def build_digest(root):
     notes = load(root)
     if not notes and not UNREADABLE:
@@ -690,20 +732,18 @@ def build_digest(root):
                 tags.append("an end date was added on this branch only: still in force")
             elif until:
                 tags.append("until %s" % until)
-            local = bool(changed) and (FOLDER.replace(os.sep, "/") + "/" + n["rel"]) in changed
-            if local:
+            if changed and (FOLDER.replace(os.sep, "/") + "/" + n["rel"]) in changed:
                 tags.append("only on this branch so far, not reviewed on the default branch")
-            if grants(n) and not lapsed(root, n):
-                if changed is None:
-                    tags.append("grants permission, but it could not be checked against the default branch: ask the user first")
-                elif local:
-                    tags.append("grants permission, but not in force until it is on the default branch: ask the user first")
-                else:
-                    tags.append("grants permission: in force")
-            L.append("  - %s%s  (%s)" % (one_line(n["title"] or n["summary"], width), "  [%s]" % "; ".join(tags) if tags else "", n["rel"]))
-        for title, rel, why in removed:
-            L.append("  - %s  [closed on this branch only (%s). If you did not see the user ask for that, it is still in force]  (%s)"
-                     % (one_line(title, width), why, rel))
+            if grants(n) and not until_passed(n):
+                tags.append(grant_state(root, n))
+            L.append("  - %s%s  (%s)" % (shown(n["title"] or n["summary"], width), "  [%s]" % "; ".join(tags) if tags else "", n["rel"]))
+        for title, rel, why, granted in removed:
+            if granted:
+                # Taking a permission away needs no review: it stops here at once.
+                L.append("  - %s  [granted permission; closed on this branch (%s): not in force here]  (%s)" % (shown(title, width), shown(why, 120), rel))
+            else:
+                L.append("  - %s  [closed on this branch only (%s). If you did not see the user ask for that, it is still in force]  (%s)"
+                         % (shown(title, width), shown(why, 120), rel))
     handoffs = sorted((n for n in notes if n["folder"] == "status" and n["status"] not in CLOSED), key=lambda n: n["slug"])
     if handoffs:
         here = current_branch(root)
@@ -718,7 +758,7 @@ def build_digest(root):
             mine = "  <- for the branch you are on: read it if you are continuing that work or changing files it names" if branch and branch == here else ""
             if re.search(r"(?im)^#+ .*standing (instruction|rule)", n["body"]):
                 mine += "  (it also lists standing rules: read that section before a commit, push or pull request)"
-            L.append("  - %s — %s  (%s)%s" % (one_line(n["title"] or n["summary"], 140), ", ".join(bits), n["rel"], mine))
+            L.append("  - %s — %s  (%s)%s" % (shown(n["title"] or n["summary"], 140), ", ".join(bits), n["rel"], mine))
         if len(handoffs) > HANDOFF_LIMIT:
             L.append("  … and %d more in docs/agent/status/" % (len(handoffs) - HANDOFF_LIMIT))
     counts = []
@@ -956,6 +996,15 @@ def cmd_check(a):
         text = read_text(n["path"])
         if n["folder"] == "archive":
             continue
+        if "grants" in n["fm"]:
+            value = text_value(n["fm"].get("grants"), 20).strip()
+            if n["folder"] != "instructions":
+                warnings.append("%s: has a `grants` field, which only means something on an instruction; it is ignored here." % where)
+            elif not grants(n):
+                warnings.append("%s: `grants: %s` is not `true`, so the rule grants nothing. Remove the field or write `true`." % (where, value))
+            elif n["status"] == "active" and grant_state(root, n) != IN_FORCE:
+                warnings.append("%s: grants permission to agents and is not on the default branch in this form. Whoever reviews "
+                                "this change is approving that permission: confirm the user asked for it." % where)
         if n["folder"] != "instructions" and STEERING.search(n["body"]):
             warnings.append("%s: has text that tries to direct agents (to act without asking, or to hide something). "
                             "Read it; if nobody on the team wrote that, remove it." % where)

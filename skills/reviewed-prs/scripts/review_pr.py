@@ -2,6 +2,7 @@
 """Mechanics for shipit:reviewed-prs: gather a pull request, check a drafted review, post it.
 
     review_pr.py context [<number-or-url>] [--non-interactive] [--comment-only] [--auto-approve] [--dir DIR]
+                         [--max-event EVENT] [--nits MODE] [--no-resolve-threads] [--skip-path GLOB]... [--note TEXT]...
     review_pr.py file <path> --dir DIR [--base] [--lines A-B]
     review_pr.py search <pattern> --dir DIR [--path GLOB]
     review_pr.py check <review.json> --dir DIR [--comment-only]
@@ -56,7 +57,7 @@ SKIP_NAMES = ("*.min.js", "*.min.css", "*.map", "*.snap", "*.pb.go", "*_pb2.py",
 SKIP_DIRS = ("vendor", "node_modules", "third_party")
 # A pull request that changes any of these is changing how it gets reviewed or how agents behave.
 TOOLING_PATTERNS = (".github/*", ".claude/*", ".claude-plugin/*", ".mcp.json", "CLAUDE.md", "*/CLAUDE.md", "AGENTS.md", "*/AGENTS.md",
-                    "CODEOWNERS", "*/CODEOWNERS", "*reviewed-prs*")
+                    "CODEOWNERS", "*/CODEOWNERS", "*reviewed-prs*", "plugins/shipit/*")
 CONVENTION_FILES = ("CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "README.md")
 SECRET_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 SECRET_PATTERN = re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}")
@@ -472,14 +473,16 @@ def apply_flags(settings, a):
     if getattr(a, "no_resolve_threads", False):
         settings["resolve_own_threads"] = False
         said.append("--no-resolve-threads was given: this tool's fixed threads are left open")
-    extra_paths = [p for p in (getattr(a, "skip_path", None) or []) if p.strip()]
+    extra_paths = [p.strip() for p in (getattr(a, "skip_path", None) or []) if p.strip()]
     if extra_paths:
         settings["skip_paths"] = list(settings.get("skip_paths", [])) + [p for p in extra_paths if p not in settings.get("skip_paths", [])]
         said.append("--skip-path: %s" % ", ".join(extra_paths))
-    extra_notes = [n for n in (getattr(a, "note", None) or []) if n.strip()]
+    extra_notes = [" ".join(n.split()) for n in (getattr(a, "note", None) or []) if n.strip()]
     if extra_notes:
-        settings["notes"] = list(settings.get("notes", [])) + extra_notes
-        settings["flag_notes"] = len(extra_notes)
+        # Marked, so the reviewer can tell a convention the team keeps on the base branch from one
+        # typed by whoever started this run.
+        settings["notes"] = list(settings.get("notes", [])) + ["(given with --note) " + n for n in extra_notes]
+        said.append("--note: %d note(s) added to the reviewer's notes" % len(extra_notes))
     return said
 
 
@@ -839,7 +842,7 @@ def render_context(c, stop):
             t["opener"], clip(t["comments"][0]["body"], 300)))
     if c["settings"].get("notes"):
         L.append("")
-        L.append("Notes for the reviewer (from %s on %s, and any --note given):" % (SETTINGS_PATH, c["base"]))
+        L.append("Notes for the reviewer (from %s on %s, unless marked as given with --note):" % (SETTINGS_PATH, c["base"]))
         L += ["  - " + n for n in c["settings"]["notes"]]
     L.append("")
     L.append("Write your review to: %s" % c["review_file"])
@@ -900,8 +903,9 @@ def lens_status(value):
     text = str(value or "").strip()
     if text.lower() == LENS_REVIEWED:
         return True, ""
-    if text.lower().startswith(LENS_NOT_APPLICABLE):
-        return False, text[len(LENS_NOT_APPLICABLE):].lstrip(" :—-").strip()
+    m = re.match(r"(?i)%s\s*[:—-]\s*(\S.*)$" % re.escape(LENS_NOT_APPLICABLE), text, re.S)
+    if m:
+        return False, " ".join(m.group(1).split())
     return None
 
 
@@ -916,7 +920,7 @@ def lens_table(review):
         elif status[0]:
             cell = "Reviewed"
         else:
-            cell = "Not applicable" + (": " + safe(status[1]).replace("|", "/").replace("\n", " ") if status[1] else "")
+            cell = "Not applicable: " + " ".join(safe(status[1]).replace("|", "/").replace("<", "&lt;").split())
         rows.append("| %s | %s |" % (label, cell))
     return rows
 
@@ -946,8 +950,6 @@ def validate(review, ctx, diff):
         for key in lenses:
             if key not in known:
                 errors.append("`lenses` has an unknown lens %r (known: %s)." % (key, ", ".join(known)))
-        if lens_status(lenses.get("correctness")) == (False, ""):
-            errors.append("`lenses.correctness` cannot be not applicable without a reason: every change is read against its intent.")
     findings = review.get("findings")
     if not isinstance(findings, list):
         errors.append("`findings` must be a list (it may be empty).")

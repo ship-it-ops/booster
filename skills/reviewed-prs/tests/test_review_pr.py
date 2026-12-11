@@ -382,9 +382,13 @@ class SeededPullRequest(Base):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("`lenses.security` must be", out)
         self.assertIn("unknown lens 'style'", out)
-        review = base_review(lenses=dict(ALL_LENSES, correctness="not applicable"))
-        p = self.run_script("check", self.review(review), "--dir", self.work)
-        self.assertIn("`lenses.correctness` cannot be not applicable without a reason", p.stdout + p.stderr)
+        for bare in ("not applicable", "not applicable:", "not applicables", "not applicable to this"):
+            review = base_review(lenses=dict(ALL_LENSES, tests=bare))
+            p = self.run_script("check", self.review(review), "--dir", self.work)
+            self.assertNotEqual(p.returncode, 0, bare)
+            self.assertIn("`lenses.tests` must be", p.stdout + p.stderr)
+        self.assertEqual(review_pr.lens_status("Not applicable - no UI code"), (False, "no UI code"))
+        self.assertEqual(review_pr.lens_status("reviewed"), (True, ""))
 
     def test_the_review_body_has_a_table_of_lenses(self):
         self.context("41")
@@ -397,6 +401,8 @@ class SeededPullRequest(Base):
         self.assertIn("| Correctness against intent | Reviewed |", rows)
         self.assertIn("| Frontend | Not applicable: no UI code changed |", rows)
         self.assertIn("| Data | Not applicable: no schema / or stored data touched |", rows)
+        odd = review_pr.lens_table(base_review(lenses=dict(ALL_LENSES, data="not applicable: a\r\nb <details> <!-- x")))
+        self.assertIn("| Data | Not applicable: a b &lt;details> &lt;!-- x |", odd)
         c = self.ctx()
         dec = review_pr.decide(review, c)
         body = review_pr.render_body(review, c, dec, [], None)
@@ -412,7 +418,9 @@ class SeededPullRequest(Base):
         self.assertIs(c["settings"]["resolve_own_threads"], False)
         self.assertIn("--max-event COMMENT was given", out)
         self.assertIn("reviews are capped at COMMENT", out)
-        self.assertIn("Outbound HTTP always passes a timeout.", out)
+        self.assertIn("  - (given with --note) Outbound HTTP always passes a timeout.", out)
+        self.assertIn("--note: 1 note(s) added", out)
+        self.assertNotIn("flag_notes", c["settings"])
         skipped = [f["path"] for f in c["files"] if f["skipped"]]
         self.assertIn("app/routes/admin.py", skipped)
         self.assertEqual(review_pr.decide(base_review(), c)["event"], "COMMENT")
@@ -429,6 +437,23 @@ class SeededPullRequest(Base):
         self.assertEqual(c["settings"]["max_event"], "COMMENT")
         self.assertIn("--max-event APPROVE is above the team setting (COMMENT); the team setting stands", out)
         self.assertEqual(c["settings"]["skip_paths"], ["docs/*", "app/routes/*"])
+
+    def test_a_flag_can_lower_the_cap_the_team_file_sets(self):
+        subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, check=True)
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        with open(os.path.join(self.repo, ".claude", "ship-reviewed-prs.json"), "w") as f:
+            json.dump({"max_event": "REQUEST_CHANGES"}, f)
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-qm", "settings"], cwd=self.repo, check=True)
+        self.context("41", "--max-event", "COMMENT", "--skip-path", "  docs/*  ")
+        c = self.ctx()
+        self.assertEqual(c["settings"]["max_event"], "COMMENT")
+        self.assertEqual(c["settings"]["skip_paths"], ["docs/*"])
+
+    def test_the_plugin_that_carries_the_reviewer_counts_as_review_tooling(self):
+        for path in ("plugins/shipit/commands/review-pr.md", "plugins/shipit/hooks/hooks.json", "skills/reviewed-prs/SKILL.md", ".github/workflows/ci.yml"):
+            self.assertTrue(review_pr.is_tooling(path), path)
+        self.assertFalse(review_pr.is_tooling("app/routes/admin.py"))
 
     def test_unknown_settings_keys_are_reported(self):
         subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, check=True)

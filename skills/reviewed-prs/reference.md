@@ -269,5 +269,6 @@ Pass these to `context`, which records them for `check` and `post`.
 | `--auto-approve` | Interactive only: post without asking when the review is a clean approval (no findings of any kind, CI green, nothing to resolve, no change to CI or agent configuration). The script refuses it for anything else. |
 | `--comment-only` | Post as a comment whatever the verdict. |
 | `--again` | On `post`: review a commit this tool has already reviewed. Only when the user asks for another look. |
+| `--max-event`, `--nits`, `--no-resolve-threads`, `--skip-path`, `--note` | Settings given for this run; see [Settings](#settings). |
 
 `--strict` and `--json` from earlier versions are gone: a model cannot set an exit code or own standard output. The result file and the workflow's check step replace them.

@@ -2,6 +2,7 @@
 """Mechanics for shipit:vuln-scan: what is there to scan, what a scan said, and what changed.
 
     vuln_scan.py inventory [DIR] [--json]
+    vuln_scan.py run SCANNER TARGET --out RESULT.json
     vuln_scan.py summarise RESULT.json [--json]
     vuln_scan.py compare BASE.json HEAD.json
     vuln_scan.py osv LOCKFILE... [--out RESULT.json] [--dry-run]
@@ -22,12 +23,20 @@ where each hit is, never its value. `lockdiff` compares two versions of a lock f
 flags what a change brought in that no advisory describes: a gained install script, another
 source, the same version with different content, a breaking-range version.
 
-Standard library only. Nothing here installs, builds, resolves or edits anything.
+`run` starts an installed scanner in the one read-only form this script knows for it, with
+a fixed argument list and no shell, and writes its JSON to a new file outside what is being
+scanned. It exists so that the choice of flags is made here, in code that can be read and
+tested, and not by whoever types the command.
+
+Standard library only. Nothing here installs, builds, resolves or edits anything; `run`
+executes only the scanners listed in RUNNERS.
 """
 import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -444,12 +453,8 @@ def parse_result(data):
     raise ValueError("valid JSON, but not a result from osv-scanner, npm audit, pnpm audit, pip-audit, trivy, grype or this script: an error object, or a format this script does not read")
 
 
-def load_result(path, save=None):
-    """Read a scanner's JSON from a file, or from standard input when the path is `-`.
-
-    `save` keeps what was read in a file, so a scanner that only prints (npm audit, pnpm audit)
-    can be piped in and its result still be there for `compare` and `exploited --from`.
-    """
+def load_result(path):
+    """Read a scanner's JSON from a file, or from standard input when the path is `-`."""
     if path == "-":
         raw = sys.stdin.buffer.read().decode("utf-8", errors="replace")
         path = "standard input"
@@ -459,13 +464,6 @@ def load_result(path, save=None):
                 raw = f.read()
         except OSError as e:
             fail(NOT_A_RESULT, f"{path}: cannot be read ({e.strerror}). Not a scan result: treat the target as NOT CHECKED.")
-    if save:
-        try:
-            os.makedirs(os.path.dirname(os.path.abspath(save)) or ".", exist_ok=True)
-            with open(save, "w", encoding="utf-8") as f:
-                f.write(raw)
-        except OSError as e:
-            fail(NOT_A_RESULT, f"{save}: could not be written ({e.strerror}).")
     if not raw.strip():
         fail(NOT_A_RESULT, f"{path}: empty. The scanner wrote nothing, which is an error, not a clean result: treat the target as NOT CHECKED.")
     try:
@@ -1174,13 +1172,94 @@ def secrets(path):
     print("Every hit that is a real credential must be rotated: removing the line leaves it in history. Nothing here says whether a credential is live; do not test one.")
     return 0
 
+# ---------------------------------------------------------------- run
+
+# The one invocation this script will start for each scanner: read-only, nothing from the
+# project is built or executed, secrets redacted. {target} and {out} are the only variable
+# parts and are passed as single arguments, never through a shell. "stdout" means the tool
+# only prints, so its output is captured into {out}; "quiet" means its own output is not
+# shown (a secret scanner's log can echo what it found).
+RUNNERS = {
+    "npm-audit": {"argv": ["npm", "audit", "--json"], "target": "dir", "cwd": True, "stdout": True},
+    "pnpm-audit": {"argv": ["pnpm", "audit", "--json"], "target": "dir", "cwd": True, "stdout": True},
+    "osv-scanner": {"argv": ["osv-scanner", "scan", "source", "-r", "--no-call-analysis=all", "--format", "json", "--output", "{out}", "{target}"], "target": "dir"},
+    "osv-scanner-v1": {"argv": ["osv-scanner", "-r", "--no-call-analysis=all", "--format", "json", "--output", "{out}", "{target}"], "target": "dir"},
+    "trivy-fs": {"argv": ["trivy", "fs", "--scanners", "vuln", "--include-dev-deps", "--format", "json", "--output", "{out}", "{target}"], "target": "dir"},
+    "grype-dir": {"argv": ["grype", "dir:{target}", "-o", "json", "--file", "{out}"], "target": "dir"},
+    "pip-audit": {"argv": ["pip-audit", "-r", "{target}", "--no-deps", "--disable-pip", "-f", "json", "-o", "{out}"], "target": "file"},
+    "gitleaks-dir": {"argv": ["gitleaks", "dir", "--redact", "--report-format", "json", "--report-path", "{out}", "{target}"], "target": "dir", "quiet": True, "secrets": True},
+    "gitleaks-git": {"argv": ["gitleaks", "git", "--redact", "--report-format", "json", "--report-path", "{out}", "{target}"], "target": "dir", "quiet": True, "secrets": True},
+}
+RUN_TIMEOUT = int(os.environ.get("SHIP_VULN_RUN_TIMEOUT", "900"))
+
+
+def inside(path, parent):
+    path, parent = os.path.realpath(path), os.path.realpath(parent)
+    return path == parent or path.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+def run_scanner(name, target, out):
+    """Start one scanner in its fixed read-only form and keep its JSON in `out`."""
+    spec = RUNNERS[name]
+    if target.startswith("-") or out.startswith("-"):
+        fail(NOT_A_RESULT, "The target and --out are paths; neither may start with '-'.")
+    target = os.path.realpath(target)
+    if spec["target"] == "dir" and not os.path.isdir(target):
+        fail(NOT_A_RESULT, f"{target}: not a directory. Nothing was run.")
+    if spec["target"] == "file" and not os.path.isfile(target):
+        fail(NOT_A_RESULT, f"{target}: not a file. Nothing was run.")
+    out = os.path.abspath(out)
+    scanned_root = target if spec["target"] == "dir" else os.path.dirname(target)
+    if os.path.lexists(out):
+        fail(NOT_A_RESULT, f"{out}: already exists. Give --out a new file; nothing is overwritten and nothing was run.")
+    if inside(out, scanned_root):
+        fail(NOT_A_RESULT, f"{out}: is inside what is being scanned. Scanner output goes outside the repository; nothing was run.")
+    tool = shutil.which(spec["argv"][0])
+    if not tool:
+        fail(NOT_A_RESULT, f"{spec['argv'][0]} is not installed. Nothing was run and nothing is installed for you: "
+                           f"use `osv` on the lock files, or tell the user which tool would answer this.")
+    if inside(tool, scanned_root):
+        fail(NOT_A_RESULT, f"{tool}: the {spec['argv'][0]} found on PATH is inside what is being scanned, so it is not run.")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    argv = [tool] + [a.replace("{out}", out).replace("{target}", target) for a in spec["argv"][1:]]
+    try:
+        done = subprocess.run(argv, cwd=target if spec.get("cwd") else None, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=RUN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        fail(NOT_A_RESULT, f"{name}: no result after {RUN_TIMEOUT} seconds; stopped. The target is NOT CHECKED.")
+    except OSError as e:
+        fail(NOT_A_RESULT, f"{name}: could not be started ({e.strerror}). The target is NOT CHECKED.")
+    if spec.get("stdout"):
+        with open(out, "xb") as f:
+            f.write(done.stdout)
+    print("ran: %s" % " ".join(spec["argv"][:1] + argv[1:]))
+    print("exit status %d (for a scanner, non-zero can mean findings or failure: the output decides)" % done.returncode)
+    if not os.path.isfile(out):
+        said = "" if spec.get("quiet") else clip_text(done.stderr or done.stdout)
+        fail(NOT_A_RESULT, f"{name} wrote no result. The target is NOT CHECKED." + (f" It said: {said}" if said else ""))
+    print("result: %s" % out)
+    if spec.get("secrets"):
+        print("Read it with `secrets %s`; do not open the report yourself." % out)
+        return 0
+    if not spec.get("quiet") and not spec.get("stdout") and done.stderr.strip():
+        print("the scanner said: %s" % clip_text(done.stderr))
+    print()
+    tool_name, findings, scanned = load_result(out)
+    print_summary(tool_name, merged(findings), scanned)
+    return 0
+
+
+def clip_text(data, limit=600):
+    text = " ".join((data or b"").decode("utf-8", errors="replace").split())
+    return text if len(text) <= limit else text[:limit] + " …"
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("inventory"); p.add_argument("dir", nargs="?", default="."); p.add_argument("--json", action="store_true")
     p = sub.add_parser("summarise"); p.add_argument("result"); p.add_argument("--json", action="store_true")
-    p.add_argument("--save", metavar="FILE", help="with `-`: also keep what was read in FILE")
+    p = sub.add_parser("run"); p.add_argument("scanner", choices=sorted(RUNNERS)); p.add_argument("target"); p.add_argument("--out", required=True)
     p = sub.add_parser("compare"); p.add_argument("base"); p.add_argument("head")
     p = sub.add_parser("osv"); p.add_argument("lockfiles", nargs="+"); p.add_argument("--out"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--names", action="store_true"); p.add_argument("--include-private", action="store_true")
@@ -1195,10 +1274,12 @@ def main(argv=None):
         print(json.dumps(inv, indent=1)) if args.json else print_inventory(inv)
         return 0
     if args.command == "summarise":
-        tool, findings, scanned = load_result(args.result, save=args.save)
+        tool, findings, scanned = load_result(args.result)
         rows = merged(findings)
         print(json.dumps({"tool": tool, "scanned": scanned, "advisories": rows}, indent=1)) if args.json else print_summary(tool, rows, scanned)
         return 0
+    if args.command == "run":
+        return run_scanner(args.scanner, args.target, args.out)
     if args.command == "compare":
         return compare(args.base, args.head)
     if args.command == "osv":

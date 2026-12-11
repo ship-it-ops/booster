@@ -10,7 +10,7 @@ This repo is a Claude Code plugin marketplace. Add it once and get access to all
 # In Claude Code:
 /plugin marketplace add ship-it-ops/booster
 
-# Install a skill:
+# Install a plugin (shipit holds the engineering skills):
 /plugin install <plugin-name>@booster
 
 # Examples:

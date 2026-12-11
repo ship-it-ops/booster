@@ -30,12 +30,14 @@ jobs:
     name: Claude Code Review
     runs-on: ubuntu-latest
     # Skip drafts (reviewed when marked ready), pull requests from forks, whose
-    # token is read-only, and pull requests opened by a bot such as Dependabot:
-    # those runs get no Anthropic secret and the review action refuses a bot
-    # actor, so the job could only fail without reviewing anything.
+    # token is read-only, and runs a bot opened or triggered (Dependabot, an
+    # app pushing to a person's pull request): those get no Anthropic secret
+    # or the review action refuses the bot actor, so the job could only fail
+    # without reviewing anything.
     if: >-
       github.event.pull_request.draft == false &&
       github.event.pull_request.user.type != 'Bot' &&
+      github.event.sender.type != 'Bot' &&
       github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 30
     permissions:
@@ -74,7 +76,12 @@ jobs:
           # honours the flag comes from the pull request too. What actually
           # bounds the risk is the repository setting that requires approval
           # before workflows run for outside contributors (see the header).
-          if git diff --name-only "origin/$base...HEAD" -- skills/reviewed-prs plugins/shipit .claude .claude-plugin .mcp.json .github CLAUDE.md AGENTS.md | grep -q .; then
+          # The whole shipit plugin is installed from this checkout: every skill
+          # in it (the reviewer loads its siblings) and its session-start hook,
+          # which runs skills/agent-context/scripts/agent_context.py. The plugin
+          # wraps skills/ through symlinks, so a change to any skill shows up
+          # under skills/, not under plugins/.
+          if git diff --name-only "origin/$base...HEAD" -- skills plugins .claude .claude-plugin .mcp.json .github CLAUDE.md AGENTS.md | grep -q .; then
             echo "review_flags=--non-interactive --comment-only" >> "$GITHUB_OUTPUT"
           else
             echo "review_flags=--non-interactive" >> "$GITHUB_OUTPUT"
