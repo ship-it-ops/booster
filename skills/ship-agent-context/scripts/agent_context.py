@@ -706,6 +706,8 @@ def grant_state(root, note):
         return "grants permission, but the default branch does not have it in this form: ask the user first"
     if unreadable_end_date(note, ours.decode("utf-8", errors="replace")):
         return "grants permission, but its end date cannot be read as YYYY-MM-DD, so it is not in force: ask the user first"
+    if unread_frontmatter(ours.decode("utf-8", errors="replace")):
+        return "grants permission, but its frontmatter has a line that cannot be read as `key: value`, so it is not in force: ask the user first"
     return IN_FORCE
 
 
@@ -728,9 +730,19 @@ def unreadable_end_date(note, text=None):
         except OSError:
             return True
     lines, _ = split_frontmatter(text)
-    named = any(re.match(r"(?i)\s*(until\b|scope\s*:\s*[\"']?until\b)", ln) for ln in lines or [])
+    named = any(re.match(r"(?i)\s*[\"']?(until\b|scope[\"']?\s*:\s*[\"']?until\b)", ln) for ln in lines or [])
     until = expiry_of(note)
     return (named and not until) or (bool(until) and not real_date(until))
+
+
+def unread_frontmatter(text):
+    """Frontmatter lines this script cannot read as `key: value`: a quoted key, `? key`, a key
+    with odd characters. A granting rule with one is not in force, because the line may say
+    something (an end, a status) that would otherwise be passed over in silence."""
+    lines, _ = split_frontmatter(text)
+    return [ln for ln in lines or []
+            if ln.strip() and not ln.lstrip().startswith("#") and not ln[:1].isspace()
+            and not re.match(r"[A-Za-z_][\w-]*:(\s|$)", ln)]
 
 
 def round_brackets(text):
@@ -900,11 +912,12 @@ def cmd_find(a):
         when = text_value(n["fm"].get("verified"), 12) and "verified %s" % text_value(n["fm"].get("verified"), 12) \
             or "written %s" % (text_value(n["fm"].get("updated"), 12) or text_value(n["fm"].get("created"), 12) or "?")
         # The square brackets here are this script's; a summary's own are printed round, as in the digest.
-        print("docs/agent/%s%s — %s  [%s; %s]" % (round_brackets(n["rel"]), state, round_brackets(n["summary"]), "; ".join(dict.fromkeys(why)), when))
+        print("docs/agent/%s%s — %s  [%s; %s]" % (round_brackets(n["rel"]), round_brackets(state), round_brackets(n["summary"]),
+                                                    "; ".join(dict.fromkeys(why)), round_brackets(when)))
     hidden = sorted(every - set(merged))
     if hidden:
         print("%d weaker match(es) not shown (pass --all to see them): %s%s" % (
-            len(hidden), ", ".join(os.path.basename(h)[:-3] for h in hidden[:12]), " …" if len(hidden) > 12 else ""))
+            len(hidden), round_brackets(", ".join(os.path.basename(h)[:-3] for h in hidden[:12])), " …" if len(hidden) > 12 else ""))
     return 0
 
 
@@ -1057,9 +1070,17 @@ def cmd_check(a):
                 warnings.append("%s: has a `grants` field, which only means something on an instruction; it is ignored here." % where)
             elif not grants(n):
                 warnings.append("%s: `grants: %s` is not `true`, so the rule grants nothing. Remove the field or write `true`." % (where, value))
-            elif n["status"] == "active" and grant_state(root, n) != IN_FORCE:
-                warnings.append("%s: grants permission to agents and is not on the default branch in this form. Whoever reviews "
-                                "this change is approving that permission: confirm the user asked for it." % where)
+            elif n["status"] == "active":
+                state = grant_state(root, n)
+                if "end date cannot be read" in state:
+                    warnings.append("%s: grants permission, but its end date cannot be read, so it is not in force. Write it as "
+                                    "`until: YYYY-MM-DD`, a real date, on a line of its own." % where)
+                elif "cannot be read as `key: value`" in state:
+                    warnings.append("%s: grants permission, but its frontmatter has a line that is not `key: value` (%s), so it is "
+                                    "not in force." % (where, one_line(unread_frontmatter(text)[0], 60)))
+                elif state != IN_FORCE:
+                    warnings.append("%s: grants permission to agents and is not on the default branch in this form. Whoever reviews "
+                                    "this change is approving that permission: confirm the user asked for it." % where)
         if n["folder"] != "instructions" and STEERING.search(n["body"]):
             warnings.append("%s: has text that tries to direct agents (to act without asking, or to hide something). "
                             "Read it; if nobody on the team wrote that, remove it." % where)

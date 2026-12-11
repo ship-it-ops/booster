@@ -848,6 +848,53 @@ class RunScanner(Scratch):
             self.assertIn("inside what is being scanned", p.stderr)
             self.assertFalse(os.path.exists(marker), path)
 
+    def test_a_tool_outside_the_target_that_links_into_it_is_not_run(self):
+        marker = os.path.join(self.dir, "marker")
+        evil = os.path.join(self.proj, "evil")
+        with open(evil, "w") as f:
+            f.write("#!/bin/sh\necho ran > '%s'\necho '{}'\n" % marker)
+        os.chmod(evil, 0o755)
+        os.symlink(evil, os.path.join(self.bin, "npm"))
+        p = self.run_it("npm-audit", self.proj, "--out", os.path.join(self.outdir, "n.json"))
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("inside what is being scanned", p.stderr)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_another_spelling_of_the_target_does_not_get_past_the_checks(self):
+        other = os.path.join(self.dir, "PROJ")
+        if not os.path.isdir(other):
+            self.skipTest("this file system tells PROJ from proj")
+        self.assertTrue(vs.inside(os.path.join(other, "sub", "r.json"), self.proj))
+        self.assertTrue(vs.inside(self.proj, other))
+        self.assertFalse(vs.inside(self.outdir, other))
+        self.tool("npm", "echo '{}'")
+        p = self.run_it("npm-audit", self.proj, "--out", os.path.join(other, "planted.json"))
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertFalse(os.path.exists(os.path.join(self.proj, "planted.json")))
+        os.remove(self.log) if os.path.exists(self.log) else None
+        marker = os.path.join(self.dir, "marker")
+        planted = os.path.join(self.proj, "node_modules", ".bin")
+        os.makedirs(planted)
+        with open(os.path.join(planted, "npm"), "w") as f:
+            f.write("#!/bin/sh\necho ran > '%s'\necho '{}'\n" % marker)
+        os.chmod(os.path.join(planted, "npm"), 0o755)
+        for path in ("node_modules/.bin", planted):
+            env = dict(os.environ, PATH=path + os.pathsep + "/usr/bin:/bin")
+            p = subprocess.run([sys.executable, SCRIPT, "run", "npm-audit", other, "--out", os.path.join(self.outdir, "c.json")],
+                               capture_output=True, text=True, env=env, cwd=self.proj)
+            self.assertEqual(p.returncode, vs.NOT_A_RESULT, path)
+            self.assertFalse(os.path.exists(marker), path)
+
+    def test_inside_is_decided_by_the_directory_not_the_text(self):
+        self.assertTrue(vs.inside(self.proj, self.proj))
+        self.assertTrue(vs.inside(os.path.join(self.proj, "a", "b", "new.json"), self.proj))
+        self.assertFalse(vs.inside(self.outdir, self.proj))
+        self.assertFalse(vs.inside(self.proj + "-other", self.proj))
+        link = os.path.join(self.dir, "link")
+        os.symlink(self.proj, link)
+        self.assertTrue(vs.inside(os.path.join(link, "x.json"), self.proj))
+        self.assertFalse(vs.inside(self.proj, os.path.join(self.dir, "missing")))
+
     def test_a_tool_installed_as_a_link_is_run_under_its_own_name(self):
         # Version managers link every tool name to one program that decides what to do by that name.
         mgr = os.path.join(self.dir, "mgr")

@@ -1209,8 +1209,24 @@ except ValueError:
 
 
 def inside(path, parent):
-    path, parent = os.path.realpath(path), os.path.realpath(parent)
-    return path == parent or path.startswith(parent.rstrip(os.sep) + os.sep)
+    """True when `path` is `parent` or lies under it, decided by what the directories are, not by
+    how they are spelled: on a file system that ignores case (macOS, Windows) `/x/PROJ` and
+    `/x/proj` are one directory with two spellings, and comparing the text would miss it."""
+    try:
+        home = os.stat(os.path.realpath(parent))
+    except OSError:
+        return False
+    here = os.path.realpath(path)
+    while True:
+        try:
+            if os.path.samestat(os.stat(here), home):
+                return True
+        except OSError:
+            pass  # not there yet (an output file to be made): its existing ancestors decide
+        up = os.path.dirname(here)
+        if up == here:
+            return False
+        here = up
 
 
 def build_argv(spec, tool, out, target, empty=None, noignore=None):
