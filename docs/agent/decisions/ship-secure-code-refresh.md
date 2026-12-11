@@ -57,9 +57,9 @@ Earlier decisions touched: [in-persona-delegates-to-ship-devops](in-persona-dele
 - `SKILL.md` is about 3,900 words; with one language file and the relevant reference sections a review loads roughly 8 thousand tokens, against roughly 25 to 30 thousand for 1.0.0.
 - The reference and language files make factual claims about frameworks and versions. They were checked by three reviewers over two rounds and several errors were corrected; they will go stale and are the part of this skill most worth re-checking.
 
-## The maintainer's ruling (2026-12-09)
+## The maintainer's ruling (2026-12-09 and 2026-12-10)
 
-Asked whether the removals were acceptable, the maintainer asked what "removed" meant and was given the list (the catalogue and its codes, the fixed rules and tool mandates, the override file's power to switch findings off, the long reference file and the human-facing sections; for `secure-code` also the verdict). They had not answered further when this was written, so the removals stand as the current approach, not as a confirmed decision.
+Asked whether the removals were acceptable, the maintainer asked what "removed" meant and was given the list (the catalogue and its codes, the fixed rules and tool mandates, the override file's power to switch findings off, the long reference file and the human-facing sections; for `secure-code` also the verdict). Asked again on 2026-12-10 whether that is fine as it stands, they answered "Yes!". The removals are confirmed.
 
 ## Revisit Triggers
 

@@ -55,9 +55,9 @@ There was no earlier decision note for this skill. The user has been told what w
 - The opening rules are near-identical in `ship-clean-code` and `ship-tested-code`. A change to one should be considered for the other, and for the rubric skills still to come.
 - Reviews no longer recommend tools, test styles or coverage targets.
 
-## The maintainer's ruling (2026-12-09)
+## The maintainer's ruling (2026-12-09 and 2026-12-10)
 
-Asked whether the removals were acceptable, the maintainer asked what "removed" meant and was given the list (the catalogue and its codes, the fixed rules and tool mandates, the override file's power to switch findings off, the long reference file and the human-facing sections; for `secure-code` also the verdict). They had not answered further when this was written, so the removals stand as the current approach, not as a confirmed decision.
+Asked whether the removals were acceptable, the maintainer asked what "removed" meant and was given the list (the catalogue and its codes, the fixed rules and tool mandates, the override file's power to switch findings off, the long reference file and the human-facing sections; for `secure-code` also the verdict). Asked again on 2026-12-10 whether that is fine as it stands, they answered "Yes!". The removals are confirmed.
 
 ## Revisit Triggers
 
