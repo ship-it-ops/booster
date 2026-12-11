@@ -757,9 +757,12 @@ class RunScanner(Scratch):
         self.assertEqual(sorted(want), sorted(vs.RUNNERS))
         for name, argv in want.items():
             self.assertEqual(vs.build_argv(vs.RUNNERS[name], "/bin/tool", out, target), ["/bin/tool"] + argv, name)
-        self.assertEqual(vs.build_argv(vs.RUNNERS["osv-scanner"], "/b", out, target, empty)[-5:], ["--output", out, "--config", empty, target])
-        self.assertEqual(vs.build_argv(vs.RUNNERS["trivy-fs"], "/b", out, target, empty)[-5:], ["--config", empty, "--ignorefile", empty, target])
-        self.assertEqual(vs.build_argv(vs.RUNNERS["grype-dir"], "/b", out, target, empty)[-2:], ["--config", empty])
+        ign = "/o/i"
+        self.assertEqual(vs.build_argv(vs.RUNNERS["osv-scanner"], "/b", out, target, empty, ign)[-6:], ["--output", out, "--config", empty, "--no-resolve", target])
+        self.assertEqual(vs.build_argv(vs.RUNNERS["osv-scanner-v1"], "/b", out, target, empty, ign)[-4:], ["--config", empty, "--experimental-no-resolve", target])
+        self.assertEqual(vs.build_argv(vs.RUNNERS["trivy-fs"], "/b", out, target, empty, ign)[-6:], ["--config", empty, "--ignorefile", ign, "--offline-scan", target])
+        self.assertEqual(vs.build_argv(vs.RUNNERS["grype-dir"], "/b", out, target, empty, ign)[-2:], ["--config", empty])
+        self.assertEqual(sorted(n for n, r in vs.RUNNERS.items() if "no_config" in r), ["grype-dir", "osv-scanner", "osv-scanner-v1", "trivy-fs"])
 
     def test_an_output_path_that_names_a_placeholder_is_used_as_written(self):
         self.tool("osv-scanner", "for a in \"$@\"; do last=\"$prev\"; prev=\"$a\"; done; echo '" + json.dumps(osv_result(("package-lock.json", "p", "1.0.0", "GHSA-1", [], "1.0.1", 7.5))) + "' > \"$last\"")
@@ -783,6 +786,8 @@ class RunScanner(Scratch):
                            capture_output=True, text=True, env=env, cwd=work)
         ran = open(marker).read().split() if os.path.exists(marker) else []
         self.assertNotIn("inner", ran, p.stdout + p.stderr)
+        # The entry is inside the directory the command was run from, not inside the target: the outer tool runs.
+        self.assertEqual(ran, ["outer"], p.stdout + p.stderr)
 
     def test_the_repository_configuration_can_be_left_out_where_the_scanner_allows_it(self):
         self.tool("osv-scanner", "for a in \"$@\"; do case \"$prev\" in --output) out=\"$a\";; esac; prev=\"$a\"; done; echo '" + json.dumps(osv_result(("package-lock.json", "p", "1.0.0", "GHSA-1", [], "1.0.1", 7.5))) + "' > \"$out\"")
@@ -790,17 +795,75 @@ class RunScanner(Scratch):
         p = self.run_it("osv-scanner", self.proj, "--out", out, "--no-repo-config")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         logged = self.logged()
-        self.assertEqual(logged[logged.index("--config") + 1], out + ".no-repo-config")
-        self.assertEqual(os.path.getsize(out + ".no-repo-config"), 0)
+        # The empty configuration has a .yaml name (grype picks its parser from the extension), is
+        # outside the target, and is gone after the run, so the same --out can be used again.
+        self.assertEqual(logged[logged.index("--config") + 1], out + ".no-repo-config.yaml")
+        self.assertIn("--no-resolve", logged)
+        self.assertEqual([f for f in os.listdir(self.outdir) if "no-repo" in f], [])
         self.assertNotIn("Scanned as the repository configures it", p.stdout)
+        # A file already at either of those paths stops the run before the scanner starts.
+        os.remove(self.log)
+        blocked = os.path.join(self.outdir, "b.json")
+        with open(blocked + ".no-repo-config.yaml", "w") as f:
+            f.write("keep")
+        p = self.run_it("osv-scanner", self.proj, "--out", blocked, "--no-repo-config")
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertFalse(os.path.exists(self.log))
+        with open(blocked + ".no-repo-config.yaml") as f:
+            self.assertEqual(f.read(), "keep")
+        # A failed run leaves neither empty file behind.
+        self.tool("osv-scanner", "exit 127")
+        failed = os.path.join(self.outdir, "f.json")
+        self.assertEqual(self.run_it("osv-scanner", self.proj, "--out", failed, "--no-repo-config").returncode, vs.NOT_A_RESULT)
+        self.assertEqual([f for f in os.listdir(self.outdir) if "no-repo" in f and f.startswith("f.json")], [])
+        self.tool("osv-scanner", "for a in \"$@\"; do case \"$prev\" in --output) out=\"$a\";; esac; prev=\"$a\"; done; echo '" + json.dumps(osv_result(("package-lock.json", "p", "1.0.0", "GHSA-1", [], "1.0.1", 7.5))) + "' > \"$out\"")
         os.remove(self.log)
         p = self.run_it("osv-scanner", self.proj, "--out", os.path.join(self.outdir, "osv2.json"))
         self.assertIn("Scanned as the repository configures it", p.stdout)
         os.remove(self.log)
-        self.tool("npm", "echo '{}'")
+        self.tool("npm", "cat <<'EOF'\n" + json.dumps(NPM_AUDIT) + "\nEOF")
         p = self.run_it("npm-audit", self.proj, "--out", os.path.join(self.outdir, "n.json"), "--no-repo-config")
         self.assertEqual(p.returncode, vs.NOT_A_RESULT)
         self.assertFalse(os.path.exists(self.log))
+        # npm has no such form, so the note about the repository's configuration is not printed for it.
+        p = self.run_it("npm-audit", self.proj, "--out", os.path.join(self.outdir, "n.json"))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertNotIn("Scanned as the repository configures it", p.stdout)
+        # Flags are not accepted in shortened forms.
+        self.assertNotEqual(self.run_it("npm-audit", self.proj, "--o", os.path.join(self.outdir, "n2.json")).returncode, 0)
+
+    def test_a_link_in_the_target_to_a_system_program_is_not_run(self):
+        # bin/osv-scanner -> /bin/sh plus a file named `scan` would otherwise run the tree's file as a script.
+        marker = os.path.join(self.dir, "marker")
+        planted = os.path.join(self.proj, "bin")
+        os.makedirs(planted)
+        os.symlink("/bin/sh", os.path.join(planted, "osv-scanner"))
+        with open(os.path.join(self.proj, "scan"), "w") as f:
+            f.write("echo ran > '%s'\n" % marker)
+        for path in (planted, "bin"):
+            env = dict(os.environ, PATH=path + os.pathsep + "/usr/bin:/bin")
+            p = subprocess.run([sys.executable, SCRIPT, "run", "osv-scanner", ".", "--out", os.path.join(self.outdir, "o.json")],
+                               capture_output=True, text=True, env=env, cwd=self.proj)
+            self.assertEqual(p.returncode, vs.NOT_A_RESULT, path)
+            self.assertIn("inside what is being scanned", p.stderr)
+            self.assertFalse(os.path.exists(marker), path)
+
+    def test_a_tool_installed_as_a_link_is_run_under_its_own_name(self):
+        # Version managers link every tool name to one program that decides what to do by that name.
+        mgr = os.path.join(self.dir, "mgr")
+        os.makedirs(mgr)
+        with open(os.path.join(mgr, "shim"), "w") as f:
+            f.write("#!/bin/sh\ncase \"$0\" in */npm) cat <<'EOF'\n" + json.dumps(NPM_AUDIT) + "\nEOF\n;; *) echo \"called as $0\" >&2; exit 126;; esac\n")
+        os.chmod(os.path.join(mgr, "shim"), 0o755)
+        os.symlink(os.path.join(mgr, "shim"), os.path.join(self.bin, "npm"))
+        p = self.run_it("npm-audit", self.proj, "--out", os.path.join(self.outdir, "npm.json"))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_a_tool_that_prints_its_error_has_it_shown(self):
+        self.tool("pnpm", "echo \"Unknown option: 'ignore-pnpmfile'\"; exit 1")
+        p = self.run_it("pnpm-audit", self.proj, "--out", os.path.join(self.outdir, "p.json"))
+        self.assertEqual(p.returncode, vs.NOT_A_RESULT)
+        self.assertIn("It printed: Unknown option: 'ignore-pnpmfile'", p.stderr)
 
     def test_a_secret_scanner_that_fails_shows_none_of_its_output(self):
         self.tool("gitleaks", "echo 'AKIA-LOOKS-LIKE-A-SECRET'; echo 'AKIA-LOOKS-LIKE-A-SECRET' >&2; exit 126")

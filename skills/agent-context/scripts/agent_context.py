@@ -688,27 +688,53 @@ def grant_state(root, note):
     if not base:
         return "grants permission, but it could not be checked against the default branch: ask the user first"
     rel = FOLDER.replace(os.sep, "/") + "/" + note["rel"]
-    code, theirs, _ = run(["git", "show", "%s:%s" % (base, rel)], cwd=root)
-    if code != 0:
+    # Bytes against bytes: the same text with other line endings or another encoding is not the same file.
+    try:
+        shown_there = subprocess.run(["git", "show", "%s:%s" % (base, rel)], cwd=root, capture_output=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return "grants permission, but it could not be checked against the default branch: ask the user first"
+    if shown_there.returncode != 0:
         return "grants permission, but not in force until it is on the default branch: ask the user first"
     try:
-        ours = read_text(note["path"])
+        if os.path.islink(note["path"]):
+            raise OSError("not a regular file")
+        with open(note["path"], "rb") as f:
+            ours = f.read(MAX_NOTE_BYTES + 1)
     except OSError:
         return "grants permission, but its file could not be read: ask the user first"
-    if ours != theirs:
+    if ours != shown_there.stdout:
         return "grants permission, but the default branch does not have it in this form: ask the user first"
-    if unreadable_end_date(note):
+    if unreadable_end_date(note, ours.decode("utf-8", errors="replace")):
         return "grants permission, but its end date cannot be read as YYYY-MM-DD, so it is not in force: ask the user first"
     return IN_FORCE
 
 
-def unreadable_end_date(note):
-    """True when the rule names an end (`until:` or `scope: until:`) that yields no date. A
-    permission meant to end must not become one that never does."""
-    raw = note["fm"].get("until")
-    scope = note["fm"].get("scope")
-    named = bool(raw) or (isinstance(scope, str) and scope.strip().startswith("until"))
-    return named and not expiry_of(note)
+def real_date(text):
+    try:
+        datetime.date.fromisoformat(text)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def unreadable_end_date(note, text=None):
+    """True when the rule names an end that does not come out as a real date. A permission meant
+    to end must not become one that never does, so this looks at the frontmatter as written, not
+    only at the keys the parser recognised: `Until:`, an indented `until:`, `until :` and
+    `scope: Until:...` all name an end, and so does a date that does not exist (2026-13-45)."""
+    if text is None:
+        try:
+            text = read_text(note["path"])
+        except OSError:
+            return True
+    lines, _ = split_frontmatter(text)
+    named = any(re.match(r"(?i)\s*(until\b|scope\s*:\s*[\"']?until\b)", ln) for ln in lines or [])
+    until = expiry_of(note)
+    return (named and not until) or (bool(until) and not real_date(until))
+
+
+def round_brackets(text):
+    return (text or "").replace("[", "(").replace("]", ")")
 
 
 def shown(text, width):
@@ -873,7 +899,8 @@ def cmd_find(a):
         state = "" if n["status"] == "active" else " (%s)" % n["status"]
         when = text_value(n["fm"].get("verified"), 12) and "verified %s" % text_value(n["fm"].get("verified"), 12) \
             or "written %s" % (text_value(n["fm"].get("updated"), 12) or text_value(n["fm"].get("created"), 12) or "?")
-        print("docs/agent/%s%s — %s  [%s; %s]" % (n["rel"], state, n["summary"], "; ".join(dict.fromkeys(why)), when))
+        # The square brackets here are this script's; a summary's own are printed round, as in the digest.
+        print("docs/agent/%s%s — %s  [%s; %s]" % (round_brackets(n["rel"]), state, round_brackets(n["summary"]), "; ".join(dict.fromkeys(why)), when))
     hidden = sorted(every - set(merged))
     if hidden:
         print("%d weaker match(es) not shown (pass --all to see them): %s%s" % (
@@ -904,7 +931,7 @@ def cmd_new(a):
         body = ("## Instruction\n\"%s\" (the user, %s)\n\n## How to apply\n%s\n\n## To revoke\n%s\n" % (
             a.quote.strip().strip('"'), today(), (a.how or "Whenever it is relevant; the title is the rule.").strip(),
             (a.revoke or "Tell the agent the rule no longer applies; it is then archived as revoked.").strip()))
-    if a.until and not re.match(r"\d{4}-\d{2}-\d{2}$", a.until.strip()):
+    if a.until and not (re.match(r"\d{4}-\d{2}-\d{2}$", a.until.strip()) and real_date(a.until.strip())):
         raise Stop("--until takes a date as YYYY-MM-DD (got %r). A rule with an end that cannot be read would never end." % a.until)
     if a.quote and SECRET.search(a.quote):
         raise Stop("That looks like a credential. Notes are committed; never write one into a note.")
