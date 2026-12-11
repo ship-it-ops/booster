@@ -10,11 +10,11 @@ This repo is a Claude Code plugin marketplace. Add it once and get access to all
 # In Claude Code:
 /plugin marketplace add ship-it-ops/booster
 
-# Install a skill:
-/plugin install <skill-name>@booster
+# Install a plugin (shipit holds the engineering skills):
+/plugin install <plugin-name>@booster
 
 # Examples:
-/plugin install ship-agent-context@booster        # in-repo agent memory + auto-activation hook
+/plugin install shipit@booster                    # all the shipit skills + the docs/agent session-start hook
 /plugin install obsidian-knowledge-graph@booster  # cross-project notes for agents in your Obsidian vault
 
 # Update when new skills or improvements are released:

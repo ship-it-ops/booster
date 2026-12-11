@@ -153,7 +153,7 @@ When the user's answer to a gate is "not yet, the earlier work has to merge firs
 
 Reviews are done by an agent that did not write the code and is shown only what a reviewer needs. If there is no Agent tool, you review the diff yourself against the same instructions, and the report says the review was not independent.
 
-**Sibling review skills.** Before dispatching a reviewer, look at the skills available in this session. If the skill that fits is listed, put its name in the reviewer's prompt exactly as listed (plugin skills are listed as `plugin:skill`, for example `ship-clean-code:ship-clean-code`). If it is not listed, leave that line out. A skill that is not installed is not an error.
+**Sibling review skills.** Before dispatching a reviewer, look at the skills available in this session. If the skill that fits is listed, put its name in the reviewer's prompt exactly as listed (plugin skills are listed as `plugin:skill`, for example `shipit:ship-clean-code`). If it is not listed, leave that line out. A skill that is not installed is not an error.
 
 | Kind of change | Skill |
 |----------------|-------|

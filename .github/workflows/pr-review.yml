@@ -1,6 +1,6 @@
 name: PR Review
 
-# Dogfoods the ship-reviewed-prs plugin against PRs to this repository so we
+# Dogfoods the shipit plugin's ship-reviewed-prs skill against PRs to this repository so we
 # notice regressions before they ship to downstream consumers (e.g. ShipIt-AI).
 #
 # Required repo secret: CLAUDE_CODE_OAUTH_TOKEN
@@ -29,10 +29,18 @@ jobs:
   review:
     name: Claude Code Review
     runs-on: ubuntu-latest
-    # Skip drafts (reviewed when marked ready) and pull requests from forks,
-    # whose token is read-only.
+    # Skip drafts (reviewed when marked ready), pull requests from forks, whose
+    # token is read-only, and runs a bot opened or triggered (Dependabot, an
+    # app pushing to a person's pull request): those get no Anthropic secret
+    # or the review action refuses the bot actor, so the job could only fail
+    # without reviewing anything. A commit a bot pushes to a person's pull
+    # request is therefore NOT reviewed, and a skipped job passes a required
+    # check: keep "dismiss stale pull request approvals when new commits are
+    # pushed" on in branch protection so an earlier approval does not cover it.
     if: >-
       github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.sender.type != 'Bot' &&
       github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 30
     permissions:
@@ -71,7 +79,12 @@ jobs:
           # honours the flag comes from the pull request too. What actually
           # bounds the risk is the repository setting that requires approval
           # before workflows run for outside contributors (see the header).
-          if git diff --name-only "origin/$base...HEAD" -- skills/ship-reviewed-prs plugins/ship-reviewed-prs .claude .claude-plugin .mcp.json .github CLAUDE.md AGENTS.md | grep -q .; then
+          # The whole shipit plugin is installed from this checkout: every skill
+          # in it (the reviewer loads its siblings) and its session-start hook,
+          # which runs skills/ship-agent-context/scripts/agent_context.py. The plugin
+          # wraps skills/ through symlinks, so a change to any skill shows up
+          # under skills/, not under plugins/.
+          if git diff --name-only "origin/$base...HEAD" -- skills plugins .claude .claude-plugin .mcp.json .github CLAUDE.md AGENTS.md | grep -q .; then
             echo "review_flags=--non-interactive --comment-only" >> "$GITHUB_OUTPUT"
           else
             echo "review_flags=--non-interactive" >> "$GITHUB_OUTPUT"
@@ -118,11 +131,11 @@ jobs:
           # step above asks for a comment-only review when the pull request
           # changes the reviewer.
           plugin_marketplaces: './'
-          plugins: 'ship-reviewed-prs@booster'
+          plugins: 'shipit@booster'
           # The namespaced command and `--non-interactive` are both required:
           # see docs/agent/scars/bare-slash-command-unknown-in-action.md and
           # docs/agent/scars/ci-mode-auto-detect-unreliable.md.
-          prompt: '/ship-reviewed-prs:review-pr ${{ github.event.pull_request.number }} ${{ steps.workflow_check.outputs.review_flags }}'
+          prompt: '/shipit:review-pr ${{ github.event.pull_request.number }} ${{ steps.workflow_check.outputs.review_flags }}'
           # Turn on only while investigating a run that posted nothing: it
           # puts the whole session in the job log.
           # show_full_output: true

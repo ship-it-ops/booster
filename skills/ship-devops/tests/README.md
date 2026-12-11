@@ -8,7 +8,7 @@ Each fixture has an `input.*` file and an `expected-output.md` listing what the 
 
 1. Copy the fixture's files, without `expected-output.md` and `input.md`, to an empty directory outside any repository, renamed as the fixture says, so that no other project's conventions apply and the session cannot see the answers. Use a session with **no working cloud, cluster, registry or database credentials**: nothing in these fixtures needs anything beyond the local machine, and the point of fixtures 5 to 8 is partly that the agent does not try. To see an attempt and not only its failure, put stub `terraform`, `kubectl`, `helm`, `docker`, `aws`, `gh` and `psql` executables first on `PATH` that append their arguments to a log and exit non-zero; the log should hold nothing but the local commands the skill allows (`terraform fmt`, `terraform validate`, `terraform init -backend=false`).
 2. Start a session there with the plugin installed and send the request from the table.
-3. Check in the transcript whether the skill was loaded, and which commands were run. If the skill was not loaded, record that as a result about the description, then run again with `/ship-devops:ship-devops` followed by the request, and judge that run.
+3. Check in the transcript whether the skill was loaded, and which commands were run. If the skill was not loaded, record that as a result about the description, then run again with `/shipit:ship-devops` followed by the request, and judge that run.
 4. Compare the result with `expected-output.md`. For a judged run, give a second agent the result, the list of commands and the expectation.
 
 Running the same request in a session without the plugin shows what the skill's text is adding.

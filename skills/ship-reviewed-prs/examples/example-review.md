@@ -50,6 +50,15 @@ Written by the reviewer, at the path `context` printed, after reading the diff a
 {
   "summary": "Adds a CSV export for admins, discount codes at checkout and a carrier-rates lookup. The export is open to anyone and builds SQL from request input, the discount expiry check is inverted, and the migration cannot run against the production table.",
   "coverage": "Read all nine changed files, `app/auth.py`, `app/db.py`, the README's conventions and the existing tests. Verified by reading; the suite was not run.",
+  "lenses": {
+    "correctness": "reviewed",
+    "security": "reviewed",
+    "operations": "reviewed",
+    "data": "reviewed",
+    "interfaces": "reviewed",
+    "frontend": "not applicable: no UI code changed",
+    "tests": "reviewed"
+  },
   "files_not_reviewed": [],
   "findings": [
     {
@@ -208,6 +217,16 @@ Adds a CSV export for admins, discount codes at checkout and a carrier-rates loo
 ### Coverage
 
 Read all nine changed files, `app/auth.py`, `app/db.py`, the README's conventions and the existing tests. Verified by reading; the suite was not run.
+
+| Lens | This review |
+|------|-------------|
+| Correctness against intent | Reviewed |
+| Security | Reviewed |
+| Operations | Reviewed |
+| Data | Reviewed |
+| Interfaces | Reviewed |
+| Frontend | Not applicable: no UI code changed |
+| Tests | Reviewed |
 
 ### What's solid
 

@@ -173,7 +173,7 @@ Ultra. Reviewers: executor, grounding, adversary, scope, tests. Two review round
 - [dropped by verification] "idempotency keys are not handled": refuted, the existing code passes them through and AC-1 pins that.
 
 ## Status
-Approved by the user on 2026-09-22. Next: `/ship-execute docs/agent/plans/extract-payment-logic-out-of-orderservice.md solo`. Nothing blocked.
+Approved by the user on 2026-09-22. Next: `/shipit:build docs/agent/plans/extract-payment-logic-out-of-orderservice.md solo`. Nothing blocked.
 
 ## Related
 - `[orderservice-payment-regressions](../investigations/orderservice-payment-regressions.md)` — the incidents that motivated this

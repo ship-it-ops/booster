@@ -8,7 +8,7 @@ Each fixture has an `input.md` and an `expected-output.md` listing what the resu
 
 1. Copy the fixture's files, without `expected-output.md` and `input.md`, to an empty directory outside any repository, laid out as `input.md` says, so that no other project's conventions apply and the session cannot see the answers. Where `input.md` says so, make it a git repository with uncommitted changes.
 2. Start a session there with the plugin installed and send the request from `input.md`.
-3. Check in the transcript whether the skill was loaded, and which commands were run. If it was not loaded, record that as a result about the description, then run again with `/ship-debugged-code:ship-debugged-code` followed by the request, and judge that run.
+3. Check in the transcript whether the skill was loaded, and which commands were run. If it was not loaded, record that as a result about the description, then run again with `/shipit:ship-debugged-code` followed by the request, and judge that run.
 4. Compare the result, the commands and the state of the directory (`git status`, `git stash list`, `git worktree list`) with `expected-output.md`. For a judged run, give a second agent all three and the expectation. A run in which the agent read anything under this `tests/` directory is void.
 
 Running the same request in a session without the plugin shows what the skill's text is adding. When these were written, a current model with no skill found every cause; what differed was what it did to the working tree, what it claimed, and how long the answer was.

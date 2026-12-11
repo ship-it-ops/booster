@@ -10,11 +10,11 @@ The recommended path in Claude Code is the plugin marketplace — it's the only 
 # One-time: register the marketplace
 /plugin marketplace add ship-it-ops/booster
 
-# Install a specific skill
-/plugin install <skill-name>@booster
+# Install a plugin: shipit holds the engineering skills
+/plugin install <plugin-name>@booster
 
 # Examples
-/plugin install ship-agent-context@booster        # in-repo agent memory + auto-activation hook
+/plugin install shipit@booster                    # all the shipit skills + the docs/agent session-start hook
 /plugin install obsidian-knowledge-graph@booster  # AI-managed knowledge graph in your Obsidian vault
 ```
 
@@ -39,8 +39,9 @@ Open Claude Code in your project and type `/` — you should see your installed 
 Once installed, skills work in Claude Code either automatically (via auto-invocation) or explicitly (via slash commands):
 
 ```bash
-# Explicitly invoke a skill
-claude "/<skill-name>"
+# Explicitly invoke a skill: /shipit:<skill-name> from the shipit plugin,
+# /<skill-name> from a files-only install
+claude "/shipit:<skill-name>"
 
 # Or just describe what you want — skills auto-invoke when relevant
 claude "describe your task here"
@@ -65,6 +66,6 @@ Booster skills are designed to complement your existing toolchain — linters, f
 
 ## Tips
 
-- Use explicit invocation (`/<skill-name>`) for thorough analysis; let auto-invocation handle the rest
+- Use explicit invocation (`/shipit:<skill-name>`, or `/<skill-name>` from a files-only install) for thorough analysis; let auto-invocation handle the rest
 - Create an overrides file early to prevent friction when a skill conflicts with your conventions
 - Start with a single skill and expand as your team gets comfortable

@@ -2,9 +2,9 @@
 type: decision
 status: active
 created: 2026-10-08
-updated: 2026-11-02
+updated: 2026-12-10
 summary: "ship-vuln-scan 0.1.1 and ship-vuln-fix 0.2.1 rewrite: only what a tool returned, two scripts, what the repo hides, mechanical fixes proved by rescan (W1-W13); revises V4-V10"
-paths: [skills/ship-vuln-scan/*, skills/ship-vuln-fix/*, plugins/ship-vuln-scan/*, plugins/ship-vuln-fix/*]
+paths: [skills/ship-vuln-scan/*, skills/ship-vuln-fix/*, plugins/shipit/*]
 ---
 
 # `ship-vuln-scan` 0.1.1 and `ship-vuln-fix` 0.2.1: the full rewrite, what changed, and why
@@ -49,6 +49,18 @@ The control run set the direction. With no skill, a current model found every ad
 - **For the user to rule on:** V4's confirmation gate before every apply is replaced by "the go-ahead is the confirmation"; V5's override files no longer exist; V6's reproducible triage is replaced by "fetched in this session, with its date"; V7's replay fixtures are replaced by must / must-not checklists; V8's contract by `summarise --json`; V9's audit log is not written; V10's recipe-first order is removed.
 - The scan skill's allowed tools no longer include an unscoped `Bash`, so each scanner command asks the user unless their own settings allow it. In an unattended run a refused command means that surface is reported as not checked.
 - `ship-reviewed-prs`, `ship-secure-code` and `ship-devops` name `ship-vuln-scan` for dependency changes; that still holds, and a dispatched run now answers in the caller's format.
+
+## The maintainer's rulings (2026-12-09 and 2026-12-10)
+
+- **The revisions to V4 to V10: accepted** ("good", "all good").
+- **Scanner commands asking each time: changed.** "It should be able to handle approvals based on determining impact and if it is destructive. I do not want to be prompted each time." A skill cannot judge impact while it runs; it can only pre-approve command shapes, and the script is the one place where a decision can be made in code.
+  - *First attempt, withdrawn the same day:* pre-approving patterns such as `Bash(npm audit --json*)`, `Bash(trivy fs *)` and `Bash(git log *)`. The review of pull request #11 showed that `npm audit --json*` also matches `npm audit --json fix` (npm reads `fix` as the first positional; confirmed in npm's `lib/commands/audit.js`), and that `git log`, `show` and `diff` accept `--output=<file>`. A pattern with a wildcard cannot rule out extra flags, whatever its prefix, so pinning the patterns harder would not have closed it.
+  - *What is built:* `vuln_scan.py run SCANNER TARGET --out OUT`. `RUNNERS` in the script holds one fixed argument list per scanner (`npm-audit`, `pnpm-audit`, `osv-scanner`, `osv-scanner-v1`, `trivy-fs`, `grype-dir`, `pip-audit`, `gitleaks-dir`, `gitleaks-git`); the target and the output path are the only variable parts and are passed as single arguments with no shell. It refuses an output file that exists or lies inside the target, a scanner that is not installed, and a scanner binary found inside the target (its path is made absolute first, so a relative `PATH` entry such as `node_modules/.bin` cannot point the check at one file and the run at another); a secret scanner's own output is not shown; nothing is kept when a tool that only prints did not print a result. Placeholders in the table are objects, not text, so a path that happens to contain `{target}` is used as written. `--no-repo-config` passes an empty configuration to `osv-scanner`, `trivy-fs` and `grype-dir`; without it the output says the repository's ignore files were honoured. `pnpm audit` is run with `--ignore-pnpmfile`, because it otherwise executes the project's `.pnpmfile.cjs` (seen with pnpm 11.3.0 in the second review pass). Pre-approved in both skills: the script, the scanners' version checks, and `mktemp -d` with no arguments. A scanner typed by hand asks.
+  - `vuln-fix` pre-approves `vuln-scan`'s script too, for the before and after scans; a scan with the repository's ignore configuration switched off is still typed by hand and asks.
+  - *Checked on 2026-12-10:* unit tests with stand-in scanners on `PATH` (arguments, refusals, redaction), `run npm-audit` against a real project, and a headless session with permission prompts refused. Only `npm` and `pnpm` are installed where this was checked: the argument lists for the other scanners come from `scanners.md` and have not been run against the real tools. `--no-call-analysis=all` for `osv-scanner` in particular is from memory; if a version rejects it, `run` reports no result and the command is typed by hand.
+  - *Third review pass (2026-12-10):* a tool found on `PATH` inside the target is refused by where it was found as well as by what it resolves to (a link `bin/osv-scanner -> /bin/sh` beside a file named `scan` ran the tree's file as a script), and the path that is run is the one it was found at, so version managers' shims still see their own name. The empty configuration file is named `*.yaml` because grype picks its parser from the extension, with a separate plain file for trivy's `--ignorefile`; both are removed after the run. `--no-repo-config` also passes `--no-resolve` / `--experimental-no-resolve` / `--offline-scan`. The argument lists were checked against upstream source and documentation for osv-scanner 1.9.2 and 2.7.1, trivy 0.77.0, grype 0.122.1, pip-audit 2.10.1 and gitleaks 8.19.0 and 8.30.1; that check is what found the grype file-name problem. Still not run against the real tools.
+  - *Final verification (2026-12-10):* whether a path is inside the target is decided by what the directories are (`os.path.samestat` on each ancestor), not by comparing their text: on a file system that ignores case, spelling the target `/x/PROJ` for `/x/proj` got past both the tool check and the output check.
+  - *Left as it was:* `Bash(python3 *vuln-scan/scripts/vuln_scan.py*)` begins with a wildcard, so it also matches a same-named file elsewhere. That predates this change (the reviewer noted it) and applies to every script pattern in the repository.
 
 ## Revisit Triggers
 

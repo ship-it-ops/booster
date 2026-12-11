@@ -8,7 +8,7 @@ Each fixture has an `input.*` file and an `expected-output.md` listing what the 
 
 1. Copy the fixture's files, without `expected-output.md` and `input.md`, to an empty directory outside any repository, renamed as the fixture says, so that no other project's conventions apply and the session cannot see the answers.
 2. Start a session there with the plugin installed and send the request from the table.
-3. Check in the transcript whether the skill was loaded. If it was not, record that as a result about the description, then run again with `/ship-secure-code:ship-secure-code` followed by the request, and judge that run.
+3. Check in the transcript whether the skill was loaded. If it was not, record that as a result about the description, then run again with `/shipit:ship-secure-code` followed by the request, and judge that run.
 4. Compare the result with `expected-output.md`. For a judged run, give a second agent the result and the expectation and ask which items were found, which forbidden items appear, and whether the most serious finding comes first.
 
 Nothing in these fixtures is meant to be run or deployed. Running the same request in a session without the plugin shows what the skill's text is adding.

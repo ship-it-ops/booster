@@ -14,7 +14,7 @@ description: >
   and never recites a CVE from memory. Not for fixing what it finds
   (ship-vuln-fix), not for flaws in the project's own code (ship-secure-code),
   and not for how a Dockerfile or infrastructure code is written (ship-devops).
-allowed-tools: Read, Grep, Glob, Bash(python3 *ship-vuln-scan/scripts/vuln_scan.py*)
+allowed-tools: Read, Grep, Glob, Bash(python3 *ship-vuln-scan/scripts/vuln_scan.py*), Bash(osv-scanner --version), Bash(trivy --version), Bash(trivy version), Bash(grype version), Bash(grype db status), Bash(gitleaks version), Bash(npm --version), Bash(pnpm --version), Bash(pip-audit --version), Bash(mktemp -d)
 ---
 
 # ship-vuln-scan
@@ -30,6 +30,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/vuln_scan.py" <command>
 | Command | Use |
 |---------|-----|
 | `inventory [DIR]` | What there is to scan (lock files, manifests with no lock file, images, infrastructure code) and the files, inline comments and CI flags it recognises that make a scanner leave findings out, with the entries each one holds. Run it first. It is a list of known shapes, not proof that nothing else narrows a scan: also open each CI step that runs a scanner. |
+| `run SCANNER TARGET --out OUT [--no-repo-config]` | Starts an installed scanner in its fixed read-only form, keeps its JSON in the new file `OUT` (outside the target), and prints the summary. Refuses an existing `OUT`, an `OUT` inside the target, a scanner that is not installed, and a scanner found on `PATH` inside the target. `--no-repo-config` leaves the repository's own ignore configuration out. |
 | `summarise RESULT.json` | Reads the JSON a scanner wrote (osv-scanner, npm audit, pip-audit, trivy, grype, or `osv` below) and prints one line per advisory, aliases merged, with the sources the scanner says it covered. It refuses a file that is not a scan result, so an error message is never read as "nothing found". `--json` gives the same rows as data. |
 | `compare BASE.json HEAD.json` | Which advisories are in the second result and not the first: what a change introduced, or what an ignore file hides. |
 | `osv LOCKFILE...` | The route when no scanner is installed: reads the lock files and asks api.osv.dev. It sends package names and versions to that service (`--dry-run` shows what would be sent). `--out FILE` writes a result the other commands read. |
@@ -37,7 +38,13 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/vuln_scan.py" <command>
 | `secrets REPORT` | Reads the report a secret scanner wrote (gitleaks, trufflehog) and prints where each hit is: file, line, rule, commit. Never the value. |
 | `lockdiff OLD NEW` | What a lock file change brought in that no advisory describes: a package that gained an install script, another source, the same version with different content, a breaking-range version. It exits non-zero when it flags anything. |
 
-Run the script from this skill's directory only, never a file of the same name inside the repository you are scanning. Only this script is pre-approved: a scanner, `git` and anything else go through the user's ordinary permission prompt, which is intended. Where nobody is there to approve and a command is refused, do not retry or work around it: that surface is not checked, and you say which command would have checked it.
+Run the script from this skill's directory only, never a file of the same name inside the repository you are scanning. What runs without asking the user is decided in code, not by how a command happens to be typed. Pre-approved: this script, each scanner's version check, and `mktemp -d` with no arguments. To run a scanner, use the script's `run`, which starts it in the one read-only form this skill knows, with a fixed argument list, and refuses to write over a file or into what is being scanned:
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/scripts/vuln_scan.py" run npm-audit DIR --out OUT
+```
+
+The scanners it knows are `npm-audit`, `pnpm-audit`, `osv-scanner` (`osv-scanner-v1` for version 1), `trivy-fs`, `grype-dir`, `pip-audit` (the target is a fully pinned requirements file) and `gitleaks-dir` / `gitleaks-git`. It prints the summary itself, so there is no separate `summarise` step. By default a scanner runs as the repository configures it, so its ignore files are honoured and the result is the view with findings possibly hidden; add `--no-repo-config` for the pass with the repository's ignore configuration left out (`osv-scanner`, `osv-scanner-v1`, `trivy-fs` and `grype-dir` support it; it also stops `osv-scanner` and `trivy` going to hosts the tree's own manifests name), which is the second pass rule 2 below asks for and the only pass to run on work that is not the user's own. On such work use `gitleaks-dir`, not `gitleaks-git`: the second runs `git log` in the target, which can start programs the target's own git configuration names. `npm-audit` and `pnpm-audit` always read the project's `.npmrc`, so they are for the user's own project only; `pnpm-audit` is told to skip the project's `.pnpmfile.cjs`, and `gitleaks` reads the repository's own allowlist whatever is passed. A scanner typed out by hand is not pre-approved and asks the user, on purpose: pre-approving a command by its first words would also pre-approve whatever flags follow them (`npm audit --json fix` installs and rewrites the lock file). That covers everything `run` does not do: a scan with other flags, a scan of an image (it can pull one), `trivy config`, `trufflehog` (its output holds secrets in full), `yarn` (it runs plug-ins the repository names), `checkov` (it can load check code from the repository), and anything that installs, builds or changes a file. `run` being available does not make a scanner right for the situation: the rules under [What you may run](#what-you-may-run) still decide, including no package-manager command on work that is not the user's own. Where nobody is there to approve and a command is refused, do not retry or work around it: that surface is not checked, and you say which command would have checked it.
 
 Read `${CLAUDE_SKILL_DIR}/scanners.md` before you run a scanner for the first time in a session: it gives, for each one, the invocation that only reads, how to switch a repository's ignore file off, and what it would execute or send if run carelessly.
 

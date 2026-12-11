@@ -50,7 +50,7 @@ def read_text(path, limit=50_000_000):
         return ""
 
 
-# The readers below are the same as in ship-vuln-scan's script; the two plugins install separately, so each carries its own copy.
+# The readers below are the same as in ship-vuln-scan's script; each skill can be installed on its own, so each carries its own copy.
 def score_of(value):
     try:
         return float(value)

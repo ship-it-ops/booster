@@ -79,7 +79,7 @@ In your plugin directory (`plugins/<name>/`), add a `hooks/hooks.json` file:
 }
 ```
 
-The hook fires for every Claude Code session in which the user has the plugin enabled. Make the shell command silent when the skill is not relevant (e.g., a marker file is absent), so installing the plugin imposes near-zero cost in unrelated repos. See `skills/ship-agent-context/` and `plugins/ship-agent-context/hooks/hooks.json` for a working example. Note that bundled hooks only activate when the skill is installed via the plugin marketplace — not via `npx skills add` or manual copy.
+The hook fires for every Claude Code session in which the user has the plugin enabled. Make the shell command silent when the skill is not relevant (e.g., a marker file is absent), so installing the plugin imposes near-zero cost in unrelated repos. See `skills/ship-agent-context/` and `plugins/shipit/hooks/hooks.json` for a working example. Note that bundled hooks only activate when the skill is installed via the plugin marketplace — not via `npx skills add` or manual copy.
 
 ## Dynamic Content
 

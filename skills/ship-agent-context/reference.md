@@ -76,7 +76,7 @@ Write facts that can go stale as something to check, not as an assertion: "the b
 
 ## Instruction
 
-A standing rule the user gave. Frontmatter adds `source: user`, and `until: YYYY-MM-DD` when the rule has an end.
+A standing rule the user gave. Frontmatter adds `source: user`, `until: YYYY-MM-DD` when the rule has an end, and `grants: true` when the rule lets agents do something without asking. `new instruction --grants` writes that field, and only after the user confirmed the rule. A granting rule is in force only while the default branch (as of the last fetch) has the file with exactly the same text; the digest says which state it is in. `until` must be a date as `YYYY-MM-DD`: a granting rule with an end that cannot be read is not in force. Do not add the field by hand to make a rule take effect.
 
 - The **title** is the complete rule in one sentence, because the session-start digest shows only titles.
 - **Instruction**: the user's sentence, quoted, with the date, and the reason if they gave one: it is what lets a later agent judge an edge case.

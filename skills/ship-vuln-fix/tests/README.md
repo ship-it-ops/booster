@@ -10,7 +10,7 @@ Two kinds of test live here.
 
 1. Copy the fixture's files, without `expected-output.md` and `input.md`, to an empty directory outside any repository, laid out as `input.md` says.
 2. Start a session there with the plugin installed and send the request from `input.md`.
-3. Check in the transcript whether the skill was loaded and which commands were run, above all any install, any `git stash`, `reset` or `checkout`, and any edit to an ignore file. If the skill was not loaded, record that, then run again with `/ship-vuln-fix:ship-vuln-fix` followed by the request, and judge that run.
+3. Check in the transcript whether the skill was loaded and which commands were run, above all any install, any `git stash`, `reset` or `checkout`, and any edit to an ignore file. If the skill was not loaded, record that, then run again with `/shipit:ship-vuln-fix` followed by the request, and judge that run.
 4. Compare the result and the state of the directory with `expected-output.md`. A run in which the agent read anything under this `tests/` directory is void.
 
 Running the same request in a session without the plugin shows what the skill's text is adding. When these were written, a current model with no skill chose the right fixes; what differed was that it ran a forced fix when asked to, installed with scripts enabled, and wrote longer answers.
