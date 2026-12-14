@@ -40,10 +40,10 @@ Notes for the next agent, kept in the repository under `docs/agent/` and committ
 - **Captures what `git log` doesn't** — Rejected alternatives, root causes, scars, standing instructions
 
 ```bash
-# Recommended: install via the plugin marketplace for auto-activation
-/plugin install ship-agent-context@booster
+# Recommended: install the shipit plugin from the marketplace for auto-activation
+/plugin install shipit@booster
 
-# Or, manual install (no bundled hook — see SKILL.md for the CLAUDE.md anchor workaround)
+# Or, manual install of this one skill (no bundled hook — see SKILL.md for the CLAUDE.md anchor workaround)
 npx skills add ship-it-ops/booster --skill ship-agent-context
 ```
 
@@ -51,7 +51,7 @@ The two are independent. Use the in-repo one for what should travel with a repos
 
 ## Code-Quality Skills
 
-Production-quality review and engineering-practice skills, migrated here from the former `ship-it-ops/ship-code` marketplace. They compose: `ship-reviewed-prs` and `ship-execute` load the others for depth when they are installed (security → `ship-secure-code`, infra → `ship-devops`, restructuring and code quality → `ship-clean-code`, tests → `ship-tested-code`).
+Production-quality review and engineering-practice skills, migrated here from the former `ship-it-ops/ship-code` marketplace and shipped together in the one `shipit` plugin. They compose: `ship-reviewed-prs` and `ship-execute` load the others for depth when they are installed (security → `ship-secure-code`, infra → `ship-devops`, restructuring and code quality → `ship-clean-code`, tests → `ship-tested-code`).
 
 | Skill | What it covers |
 |-------|----------------|
@@ -65,12 +65,12 @@ Production-quality review and engineering-practice skills, migrated here from th
 | **ship-vuln-fix** | Fixing them: applies the mechanical fixes (a lock-file update in range, a minimal bump, the parent), checks what each change brings with it before anything is installed, and proves closure with the same scan and the tests; major upgrades and new install scripts are advised, not applied; never forces, never hides a finding, never touches uncommitted work |
 
 ```bash
-/plugin install ship-clean-code@booster
-/plugin install ship-reviewed-prs@booster   # includes the /ship-reviewed-prs:review-pr command
-/plugin install ship-vuln-scan@booster
-/plugin install ship-vuln-fix@booster
-# ...same pattern for ship-tested-code, ship-debugged-code, ship-secure-code, ship-devops
+/plugin install shipit@booster   # every skill above, plus ship-agent-context, ship-better-plans and ship-execute
 ```
+
+One plugin holds all of them, so each skill is `/shipit:<skill>` (`/shipit:ship-clean-code`, `/shipit:ship-secure-code`, ...). It also adds four commands: `/shipit:plan`, `/shipit:build`, `/shipit:review-pr` and `/shipit:notes`.
+
+> **Upgrading from the per-skill plugins** (`ship-clean-code@booster`, `ship-reviewed-prs@booster`, ...): those eleven plugins are gone. Uninstall them, run `/plugin marketplace update booster`, and install `shipit@booster`. Skill names are unchanged, so `/ship-clean-code:ship-clean-code` is now `/shipit:ship-clean-code`, and the command `/ship-reviewed-prs:review-pr` is now `/shipit:review-pr`; and CI that names a plugin or command needs the new names. Files the skills read in your repository keep their names (`.claude/ship-reviewed-prs.json`, the review markers, the `.git/ship-execute/` ledger).
 
 ## Installation
 
@@ -82,14 +82,11 @@ This repo is a Claude Code plugin marketplace. Add it once and get access to all
 # In Claude Code, run:
 /plugin marketplace add ship-it-ops/booster
 
-# Then install any skill from the marketplace:
-/plugin install <skill-name>@booster
-
-# Examples:
-/plugin install ship-agent-context@booster        # in-repo agent memory + auto-activation hook
+# Then install a plugin from the marketplace:
+/plugin install shipit@booster                    # all the shipit skills + the docs/agent session-start hook
 /plugin install obsidian-knowledge-graph@booster  # cross-project notes for agents in your Obsidian vault
 
-# To see all available skills:
+# To see all available plugins:
 /plugin marketplace list booster
 ```
 
@@ -244,7 +241,7 @@ We welcome contributions! Please read our [Contributing Guide](CONTRIBUTING.md) 
 2. Copy a template from [templates/](templates/)
 3. Customize the `SKILL.md` frontmatter and instructions
 4. Add supporting reference files as needed
-5. Test it in Claude Code with `/skill-name`
+5. Test it in Claude Code with `/skill-name` (or `/shipit:skill-name` once it is part of the plugin)
 6. Submit a PR
 
 ## License

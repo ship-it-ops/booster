@@ -7,7 +7,7 @@ Detail for the steps in [`SKILL.md`](SKILL.md). Read "Review lenses" and "Writin
 - [Briefing independent reviewers](#briefing-independent-reviewers)
 - [Existing threads](#existing-threads)
 - [Verdict and posting](#verdict-and-posting)
-- [Team settings](#team-settings)
+- [Settings](#settings)
 - [Running in CI](#running-in-ci)
 - [When something fails](#when-something-fails)
 - [Flags](#flags)
@@ -117,7 +117,7 @@ A comment is read by someone in the middle of other work. It should let them fix
 | Adding a decorator or annotation the file already imports | A choice between designs |
 | Replacing one statement with a corrected one | A fix you have not checked compiles in that context |
 
-**Summary and coverage.** `summary` is for a reader who will read nothing else: what the change does and the one thing they most need to know. `coverage` is plain fact: what you read beyond the diff, which lenses applied, which sibling skills were used, what you could not check. `solid` is optional; include it when something specific is worth naming (a migration with a tested rollback, a careful boundary test), never as filler.
+**Summary and coverage.** `summary` is for a reader who will read nothing else: what the change does and the one thing they most need to know. `coverage` is plain fact: what you read beyond the diff, which sibling skills were used, what you could not check. `solid` is optional; include it when something specific is worth naming (a migration with a tested rollback, a careful boundary test), never as filler.
 
 ## Briefing independent reviewers
 
@@ -183,9 +183,21 @@ The same goes for the second look at a must-fix in step 4. That agent gets only 
 - **Threads are re-read before resolving.** If a thread changed between `context` and `post`, it is left alone and the result says so.
 - **`result.json`** in the work directory records whether a review was posted, the verdict, the event, the link and the counts. When an unattended `context` stops (already reviewed, closed, a pending review) it writes one with `posted: false`, a `skipped` reason and the earlier review's verdict. In GitHub Actions a copy goes to `$RUNNER_TEMP/ship-review/result.json` for a later workflow step.
 
-## Team settings
+## Settings
 
-Optional. A JSON file at `.claude/ship-reviewed-prs.json`, read **from the pull request's base branch**, so a pull request cannot change the rules it is reviewed under.
+Every setting has a default, and no repository needs a settings file. There are two ways to change one.
+
+**Flags**, given to the command and passed on to `context` (`/shipit:review-pr 41 --max-event COMMENT --nits off`). In CI they go in the workflow's `prompt`, which is read from the base branch.
+
+| Flag | Same as the file's |
+|------|--------------------|
+| `--max-event COMMENT\|REQUEST_CHANGES\|APPROVE` | `max_event` |
+| `--nits inline\|summary\|off` | `nits` |
+| `--no-resolve-threads` | `"resolve_own_threads": false` |
+| `--skip-path GLOB` (repeatable) | an entry in `skip_paths` |
+| `--note TEXT` (repeatable) | an entry in `notes` |
+
+**A file**, optional, for a team that wants the same settings for everyone without touching each invocation: `.claude/ship-reviewed-prs.json`, read **from the pull request's base branch**, so a pull request cannot change the rules it is reviewed under.
 
 ```json
 {
@@ -200,6 +212,8 @@ Optional. A JSON file at `.claude/ship-reviewed-prs.json`, read **from the pull 
 }
 ```
 
+When both are present, a flag can lower `max_event` but not raise it above the file's, and `--no-resolve-threads` can stop resolving but nothing turns it back on; `--nits` replaces the file's value; `--skip-path` and `--note` add to the file's lists.
+
 | Key | Effect |
 |-----|--------|
 | `max_event` | The strongest review this tool may post: `COMMENT` (advisory only), `REQUEST_CHANGES` (may block, never approves), or `APPROVE` (the default: full verdicts). The verdict in the review text is unaffected. |
@@ -208,7 +222,7 @@ Optional. A JSON file at `.claude/ship-reviewed-prs.json`, read **from the pull 
 | `skip_paths` | Extra glob patterns for generated or vendored files. |
 | `notes` | Conventions for the reviewer to hold changes to. They can add expectations; they cannot switch off findings. |
 
-Without a `max_event`, an unattended approval is a real approval: where the repository lets the posting account approve, it counts toward required reviews. A good way to adopt the reviewer is to start with `"max_event": "COMMENT"` so it advises while people gate merges, and raise it once the team trusts its findings.
+Without a `max_event`, an unattended approval is a real approval: where the repository lets the posting account approve, it counts toward required reviews. A good way to adopt the reviewer is to start with `--max-event COMMENT` (or `"max_event": "COMMENT"` in the file) so it advises while people gate merges, and raise it once the team trusts its findings.
 
 The file fails closed. An unknown key or a bad value is reported by `context`. If the file exists but cannot be read, an unattended review is posted as a comment. The older overrides file, `.claude/ship-reviewed-prs-overrides.md`, is no longer read; `context` says so when it finds one.
 
@@ -218,7 +232,7 @@ The file fails closed. An unknown key or a bad value is reported by `context`. I
 
 [`examples/pr-review.yml`](examples/pr-review.yml) is a GitHub Actions workflow built on `anthropics/claude-code-action`. The details that matter, each learned the hard way:
 
-- **The prompt uses the namespaced command and the flag:** `/ship-reviewed-prs:review-pr <number> --non-interactive`. The bare `/ship-reviewed-prs` form is "Unknown command" in a headless session. The script also recognises GitHub Actions by itself, so a forgotten flag no longer loses the review, but keep it.
+- **The prompt uses the namespaced command and the flag:** `/shipit:review-pr <number> --non-interactive`. The bare `/review-pr` form is "Unknown command" in a headless session. The script also recognises GitHub Actions by itself, so a forgotten flag no longer loses the review, but keep it.
 - **The job checks that a review was posted.** A model cannot set a process exit code, so the step after the review reads `result.json`. It fails the job when there is no result, or when nothing was posted for a reason other than a recorded skip. Whether the job should also fail on the review's outcome is the team's choice (`FAIL_ON` in the example), and it is compared with the event that was actually posted, so an advisory setup (`max_event: COMMENT`) never fails the job on findings.
 - **Re-runs.** Running the job again on a commit that was already reviewed posts nothing; the result file records the skip and carries the earlier outcome.
 - **Check out the base, not the pull request.** A headless session reads `CLAUDE.md`, `.claude/` and `.mcp.json` from the directory it starts in, so the example checks out the base commit and lets the script fetch the pull request's commits and read them with `git show`. Checking out the pull request's head instead would let a pull request configure its own reviewer.
@@ -226,7 +240,7 @@ The file fails closed. An unknown key or a bad value is reported by `context`. I
 - **Approvals.** If the bot may approve, turn on "dismiss stale pull request approvals when new commits are pushed" in branch protection, or cap the reviewer with `max_event`.
 - **Forks.** For a pull request from a fork the token is read-only and secrets are absent, so the workflow skips them. Do not switch to `pull_request_target` to get around that: it would run the review with write access on code from outside.
 - **Which version reviews.** Install the plugin from the marketplace (the default branch), not from the pull request's checkout, unless every contributor is trusted: a pull request that edits the reviewer would otherwise review itself. An unattended run never approves a change to CI, agent configuration (`CLAUDE.md`, `.claude/`) or this skill's files; that guard is only as trustworthy as the version of the skill that runs.
-- **Depth in CI.** Sibling skills are used only if they are installed: add them to `plugins:` to get the same depth unattended.
+- **Depth in CI.** Sibling skills are used only if they are installed. The `shipit` plugin includes them, so `plugins: 'shipit@booster'` gives an unattended review the same depth.
 - **CI state.** The reviewer leaves its own check out of the CI state it reports. The job needs `checks: read` and `statuses: read` to see the others; when the state cannot be read the review says so and does not approve.
 - **Cost.** In our evaluation a review of a 100-line pull request used roughly 100 to 150 thousand tokens. Large changes with independent reviewers cost several times that. The workflow sets a timeout, cancels a run when a newer commit arrives, and has a commented `paths-ignore` for changes not worth a review.
 
@@ -255,5 +269,6 @@ Pass these to `context`, which records them for `check` and `post`.
 | `--auto-approve` | Interactive only: post without asking when the review is a clean approval (no findings of any kind, CI green, nothing to resolve, no change to CI or agent configuration). The script refuses it for anything else. |
 | `--comment-only` | Post as a comment whatever the verdict. |
 | `--again` | On `post`: review a commit this tool has already reviewed. Only when the user asks for another look. |
+| `--max-event`, `--nits`, `--no-resolve-threads`, `--skip-path`, `--note` | Settings given for this run; see [Settings](#settings). |
 
 `--strict` and `--json` from earlier versions are gone: a model cannot set an exit code or own standard output. The result file and the workflow's check step replace them.

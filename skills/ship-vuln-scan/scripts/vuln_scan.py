@@ -2,6 +2,7 @@
 """Mechanics for ship-vuln-scan: what is there to scan, what a scan said, and what changed.
 
     vuln_scan.py inventory [DIR] [--json]
+    vuln_scan.py run SCANNER TARGET --out RESULT.json [--no-repo-config]
     vuln_scan.py summarise RESULT.json [--json]
     vuln_scan.py compare BASE.json HEAD.json
     vuln_scan.py osv LOCKFILE... [--out RESULT.json] [--dry-run]
@@ -22,12 +23,20 @@ where each hit is, never its value. `lockdiff` compares two versions of a lock f
 flags what a change brought in that no advisory describes: a gained install script, another
 source, the same version with different content, a breaking-range version.
 
-Standard library only. Nothing here installs, builds, resolves or edits anything.
+`run` starts an installed scanner in the one read-only form this script knows for it, with
+a fixed argument list and no shell, and writes its JSON to a new file outside what is being
+scanned. It exists so that the choice of flags is made here, in code that can be read and
+tested, and not by whoever types the command.
+
+Standard library only. Nothing here installs, builds, resolves or edits anything; `run`
+executes only the scanners listed in RUNNERS.
 """
 import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -445,11 +454,16 @@ def parse_result(data):
 
 
 def load_result(path):
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            raw = f.read()
-    except OSError as e:
-        fail(NOT_A_RESULT, f"{path}: cannot be read ({e.strerror}). Not a scan result: treat the target as NOT CHECKED.")
+    """Read a scanner's JSON from a file, or from standard input when the path is `-`."""
+    if path == "-":
+        raw = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+        path = "standard input"
+    else:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                raw = f.read()
+        except OSError as e:
+            fail(NOT_A_RESULT, f"{path}: cannot be read ({e.strerror}). Not a scan result: treat the target as NOT CHECKED.")
     if not raw.strip():
         fail(NOT_A_RESULT, f"{path}: empty. The scanner wrote nothing, which is an error, not a clean result: treat the target as NOT CHECKED.")
     try:
@@ -1158,12 +1172,175 @@ def secrets(path):
     print("Every hit that is a real credential must be rotated: removing the line leaves it in history. Nothing here says whether a credential is live; do not test one.")
     return 0
 
+# ---------------------------------------------------------------- run
+
+# The one invocation this script will start for each scanner: read-only, secrets redacted, and
+# nothing from the tree being scanned is built or run as code (pnpm is told to skip the project's
+# .pnpmfile.cjs; osv-scanner's call analysis, which builds, is off). OUT and TARGET are the only
+# variable parts: each is one whole argument (or follows the fixed prefix shown), is substituted
+# exactly once, and never passes through a shell. "stdout" means the tool only prints, so its
+# output is captured and kept in OUT; "quiet" means its own output is never shown (a secret
+# scanner's log can echo what it found). "no_config" is what `--no-repo-config` adds so that the
+# repository's own ignore configuration is not loaded and the scanner does not go to hosts the tree
+# names: EMPTY is an empty configuration file and NOIGNORE an empty ignore file, both made beside OUT
+# for the run and removed after it. (EMPTY is named *.yaml because grype picks a parser from the
+# extension; NOIGNORE is not, because trivy reads a *.yaml ignore file as YAML.)
+OUT, TARGET, EMPTY, NOIGNORE = object(), object(), object(), object()
+RUNNERS = {
+    "npm-audit": {"argv": ["npm", "audit", "--json"], "target": "dir", "cwd": True, "stdout": True},
+    "pnpm-audit": {"argv": ["pnpm", "audit", "--json", "--ignore-pnpmfile"], "target": "dir", "cwd": True, "stdout": True},
+    "osv-scanner": {"argv": ["osv-scanner", "scan", "source", "-r", "--no-call-analysis=all", "--format", "json", "--output", OUT, TARGET],
+                    "target": "dir", "no_config": ["--config", EMPTY, "--no-resolve"]},
+    "osv-scanner-v1": {"argv": ["osv-scanner", "-r", "--no-call-analysis=all", "--format", "json", "--output", OUT, TARGET],
+                       "target": "dir", "no_config": ["--config", EMPTY, "--experimental-no-resolve"]},
+    "trivy-fs": {"argv": ["trivy", "fs", "--scanners", "vuln", "--include-dev-deps", "--format", "json", "--output", OUT, TARGET],
+                 "target": "dir", "no_config": ["--config", EMPTY, "--ignorefile", NOIGNORE, "--offline-scan"]},
+    "grype-dir": {"argv": ["grype", ("dir:", TARGET), "-o", "json", "--file", OUT], "target": "dir", "no_config": ["--config", EMPTY]},
+    "pip-audit": {"argv": ["pip-audit", "-r", TARGET, "--no-deps", "--disable-pip", "-f", "json", "-o", OUT], "target": "file"},
+    "gitleaks-dir": {"argv": ["gitleaks", "dir", "--redact", "--report-format", "json", "--report-path", OUT, TARGET],
+                     "target": "dir", "quiet": True, "secrets": True},
+    "gitleaks-git": {"argv": ["gitleaks", "git", "--redact", "--report-format", "json", "--report-path", OUT, TARGET],
+                     "target": "dir", "quiet": True, "secrets": True},
+}
+try:
+    RUN_TIMEOUT = max(1, int(os.environ.get("SHIP_VULN_RUN_TIMEOUT", "900")))
+except ValueError:
+    RUN_TIMEOUT = 900
+
+
+def inside(path, parent):
+    """True when `path` is `parent` or lies under it, decided by what the directories are, not by
+    how they are spelled: on a file system that ignores case (macOS, Windows) `/x/PROJ` and
+    `/x/proj` are one directory with two spellings, and comparing the text would miss it."""
+    try:
+        home = os.stat(os.path.realpath(parent))
+    except OSError:
+        return False
+    here = os.path.realpath(path)
+    while True:
+        try:
+            if os.path.samestat(os.stat(here), home):
+                return True
+        except OSError:
+            pass  # not there yet (an output file to be made): its existing ancestors decide
+        up = os.path.dirname(here)
+        if up == here:
+            return False
+        here = up
+
+
+def build_argv(spec, tool, out, target, empty=None, noignore=None):
+    """The scanner's argument list: every placeholder filled exactly once, from the table alone."""
+    values = {OUT: out, TARGET: target, EMPTY: empty, NOIGNORE: noignore}
+    def fill(part):
+        if isinstance(part, tuple):
+            return part[0] + values[part[1]]
+        return values[part] if any(part is key for key in values) else part
+    parts = list(spec["argv"][1:])
+    if empty is not None:
+        # Before the positional target when the runner ends with one, otherwise at the end.
+        at = len(parts) - 1 if parts and parts[-1] is TARGET else len(parts)
+        parts = parts[:at] + spec["no_config"] + parts[at:]
+    return [tool] + [fill(part) for part in parts]
+
+
+def run_scanner(name, target, out, no_repo_config=False):
+    """Start one scanner in its fixed read-only form and keep its JSON in `out`."""
+    spec = RUNNERS[name]
+    if target.startswith("-") or out.startswith("-"):
+        fail(NOT_A_RESULT, "The target and --out are paths; neither may start with '-'.")
+    target = os.path.realpath(target)
+    if spec["target"] == "dir" and not os.path.isdir(target):
+        fail(NOT_A_RESULT, f"{target}: not a directory. Nothing was run.")
+    if spec["target"] == "file" and not os.path.isfile(target):
+        fail(NOT_A_RESULT, f"{target}: not a file. Nothing was run.")
+    out = os.path.abspath(out)
+    scanned_root = target if spec["target"] == "dir" else os.path.dirname(target)
+    empty, noignore = (out + ".no-repo-config.yaml", out + ".no-repo-ignore") if no_repo_config else (None, None)
+    for path in [p for p in (out, empty, noignore) if p]:
+        if os.path.lexists(path):
+            fail(NOT_A_RESULT, f"{path}: already exists. Give --out a new file; nothing is overwritten and nothing was run.")
+        if inside(path, scanned_root):
+            fail(NOT_A_RESULT, f"{path}: is inside what is being scanned. Scanner output goes outside the repository; nothing was run.")
+    if no_repo_config and "no_config" not in spec:
+        fail(NOT_A_RESULT, f"{name} has no form here that leaves the repository's own configuration out (npm and pnpm read the "
+                           f"project's .npmrc whatever is passed). Nothing was run: use `osv` on the lock file, which reads only that.")
+    found = shutil.which(spec["argv"][0])
+    if not found:
+        fail(NOT_A_RESULT, f"{spec['argv'][0]} is not installed. Nothing was run and nothing is installed for you: "
+                           f"use `osv` on the lock files, or tell the user which tool would answer this.")
+    # Absolute first: a relative PATH entry (node_modules/.bin) would otherwise be checked against
+    # this directory and run from the target's. Then two questions, both of which must be no: is the
+    # place it was found inside the target (a link there to /bin/sh would run the tree's files as a
+    # script), and is the file it resolves to inside the target. The path that is run is the one it
+    # was found at, not what it resolves to: version managers' shims decide what to do by that name.
+    tool = os.path.abspath(found)
+    if inside(os.path.dirname(tool), scanned_root) or inside(tool, scanned_root):
+        fail(NOT_A_RESULT, f"{found}: the {spec['argv'][0]} found on PATH is inside what is being scanned, so it is not run.")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    made = []
+    try:
+        for path in [p for p in (empty, noignore) if p]:
+            with open(path, "x"):
+                made.append(path)
+        argv = build_argv(spec, tool, out, target, empty, noignore)
+        shown_argv = " ".join([spec["argv"][0]] + argv[1:])
+        try:
+            done = subprocess.run(argv, cwd=target if spec.get("cwd") else None, stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=RUN_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            fail(NOT_A_RESULT, f"{name}: no result after {RUN_TIMEOUT} seconds; stopped. The target is NOT CHECKED.")
+        except OSError as e:
+            fail(NOT_A_RESULT, f"{name}: could not be started ({e.strerror}). The target is NOT CHECKED.")
+    finally:
+        for path in made:  # the empty files were only for this run; a retry can use the same --out
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+    print("ran: %s" % shown_argv)
+    print("exit status %d (for a scanner, non-zero can mean findings or failure: the output decides)" % done.returncode)
+    said = "" if spec.get("quiet") else clip_text(done.stderr)
+    if spec.get("stdout"):
+        # Keep what the tool printed only if it is a result; an error message is not left behind as one.
+        try:
+            parsed = parse_result(json.loads(done.stdout.decode("utf-8", errors="replace")))
+        except ValueError as e:
+            # These tools print their errors too (pnpm prints only there), and neither is a secret scanner.
+            printed = clip_text(done.stdout, 400)
+            fail(NOT_A_RESULT, f"{name} did not print a scan result ({e}). Nothing was kept and the target is NOT CHECKED."
+                               + (f" It said: {said}" if said else "") + (f" It printed: {printed}" if printed else ""))
+        with open(out, "xb") as f:
+            f.write(done.stdout)
+    elif not os.path.isfile(out):
+        fail(NOT_A_RESULT, f"{name} wrote no result. The target is NOT CHECKED." + (f" It said: {said}" if said else ""))
+    print("result: %s" % out)
+    if spec.get("secrets"):
+        print("Read it with `secrets %s`; do not open the report yourself." % out)
+        return 0
+    if said and not spec.get("stdout"):
+        print("the scanner said: %s" % said)
+    print()
+    tool_name, findings, scanned = parsed if spec.get("stdout") else load_result(out)
+    if not no_repo_config and "no_config" in spec:
+        print("Scanned as the repository configures it: its ignore files were honoured. For the view with nothing "
+              "hidden, and on work that is not the user's own, run again with --no-repo-config.")
+    print_summary(tool_name, merged(findings), scanned)
+    return 0
+
+
+def clip_text(data, limit=600):
+    text = " ".join((data or b"").decode("utf-8", errors="replace").split())
+    return text if len(text) <= limit else text[:limit] + " …"
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("inventory"); p.add_argument("dir", nargs="?", default="."); p.add_argument("--json", action="store_true")
     p = sub.add_parser("summarise"); p.add_argument("result"); p.add_argument("--json", action="store_true")
+    p = sub.add_parser("run", allow_abbrev=False); p.add_argument("scanner", choices=sorted(RUNNERS)); p.add_argument("target"); p.add_argument("--out", required=True)
+    p.add_argument("--no-repo-config", action="store_true", help="do not load the repository's own scanner ignore configuration")
     p = sub.add_parser("compare"); p.add_argument("base"); p.add_argument("head")
     p = sub.add_parser("osv"); p.add_argument("lockfiles", nargs="+"); p.add_argument("--out"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--names", action="store_true"); p.add_argument("--include-private", action="store_true")
@@ -1182,6 +1359,8 @@ def main(argv=None):
         rows = merged(findings)
         print(json.dumps({"tool": tool, "scanned": scanned, "advisories": rows}, indent=1)) if args.json else print_summary(tool, rows, scanned)
         return 0
+    if args.command == "run":
+        return run_scanner(args.scanner, args.target, args.out, args.no_repo_config)
     if args.command == "compare":
         return compare(args.base, args.head)
     if args.command == "osv":

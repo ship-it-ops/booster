@@ -134,19 +134,24 @@ jobs:
         run: |
           set -e
           fail=0
-          for plugin in plugins/*/; do
-            name=$(basename "$plugin")
-            expected="$plugin/skills/$name/SKILL.md"
+          found=0
+          for skill in plugins/*/skills/*/; do
+            found=1
+            expected="${skill}SKILL.md"
             if [ ! -e "$expected" ]; then
               echo "::error file=$expected::Plugin SKILL.md symlink does not resolve."
-              echo "  This usually means the layout is plugins/$name/skills/SKILL.md"
-              echo "  (single-directory symlink) instead of plugins/$name/skills/$name/SKILL.md"
-              echo "  (per-file symlinks). Fix: re-create per-file symlinks under plugins/$name/skills/$name/."
+              echo "  A plugin wraps each skill as plugins/<plugin>/skills/<skill>/ with one symlink"
+              echo "  per entry of skills/<skill>/ (not one symlink for the whole directory)."
+              echo "  Fix: re-create the per-entry symlinks under $skill."
               fail=1
             else
               echo "ok: $expected -> $(readlink -f "$expected")"
             fi
           done
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No plugins/*/skills/*/ directory found."
+            fail=1
+          fi
           exit $fail
 
   plan-lint:

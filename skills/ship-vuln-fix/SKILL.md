@@ -14,7 +14,7 @@ description: >
   never touches uncommitted work, and says which fixes were confirmed and which
   were not. Not for finding the vulnerabilities (ship-vuln-scan) and not for
   security bugs in the project's own code (ship-secure-code).
-allowed-tools: Read, Grep, Glob, Bash(python3 *ship-vuln-fix/scripts/fix_check.py*)
+allowed-tools: Read, Grep, Glob, Bash(python3 *ship-vuln-fix/scripts/fix_check.py*), Bash(python3 *ship-vuln-scan/scripts/vuln_scan.py*), Bash(osv-scanner --version), Bash(trivy --version), Bash(trivy version), Bash(grype version), Bash(grype db status), Bash(gitleaks version), Bash(npm --version), Bash(pnpm --version), Bash(pip-audit --version), Bash(mktemp -d)
 ---
 
 # ship-vuln-fix
@@ -33,7 +33,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/fix_check.py" <command>
 | `lockdiff OLD NEW` | What a change to a lock file brought in besides the version you wanted: a package that gained an install script, another source, the same version with different content, a breaking-range version. It exits non-zero when it flags anything. Run it after the lock file changes and **before anything is installed**. `lockdiff --git LOCKFILE` compares the working copy with the last commit. |
 | `closure BEFORE.json AFTER.json --ids ID... --lock LOCKFILE` | Compares the same scanner's JSON from before and after. It refuses a file that is not a scan result or that comes from another tool, so an error is never read as "fixed", and it exits non-zero unless every advisory named is gone, is shown to have been looked at again, and no new one appeared. |
 
-Only this script is pre-approved. The package manager, the scanner, `git` and the tests go through the user's ordinary permission prompt, which is intended: do not work around a refusal.
+What runs without asking the user is decided in code, not by how a command is typed. Pre-approved: this script, the scanners' version checks, `mktemp -d` with no arguments, and, when the `ship-vuln-scan` skill is installed beside this one (it is in the same plugin; its directory is `../ship-vuln-scan` from this skill's), that skill's script. Its `run` starts a scanner in one fixed read-only form and keeps the JSON in a new file, which is how to get the before and after results for `closure` without a prompt: `python3 "${CLAUDE_SKILL_DIR}/../ship-vuln-scan/scripts/vuln_scan.py" run npm-audit DIR --out BEFORE.json`. By default `run` uses the repository's own scanner configuration; where the scan must be made with the ignore configuration switched off (see below), add `--no-repo-config` (`osv-scanner`, `osv-scanner-v1`, `trivy-fs`, `grype-dir`), and for a scanner that has no such form type the command out and let it ask. Everything that changes a file or runs the project's code goes through the user's ordinary permission prompt, which is intended: the package manager's update and install commands, edits to a manifest, a scanner typed by hand, and the tests. Do not work around a refusal.
 
 Read `${CLAUDE_SKILL_DIR}/package-managers.md` before the first change: it gives, for each package manager, the command that updates one package in the lock file only, the install that runs no scripts, the frozen install, and how a transitive version is pinned. Versions differ; where the tool's own help disagrees, the tool is right.
 

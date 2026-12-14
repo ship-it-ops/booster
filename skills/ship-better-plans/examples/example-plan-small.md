@@ -122,7 +122,7 @@ Light review: one cold-read reviewer. Two findings, both checked against the cod
 - [minor] the empty report was undefined → edge case and T1 test added.
 
 ## Status
-Approved by the user on 2026-09-30. Next: `/ship-execute docs/agent/plans/json-output-for-the-report-command.md solo`. Nothing blocked.
+Approved by the user on 2026-09-30. Next: `/shipit:build docs/agent/plans/json-output-for-the-report-command.md solo`. Nothing blocked.
 
 ## Related
 None.

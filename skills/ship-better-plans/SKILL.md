@@ -6,7 +6,7 @@ description: >
   would be costly: a new feature, a refactor across several files, a
   migration, an integration, or anything touching data, auth or a public
   interface. Writes a plan grounded in the actual codebase, reviewed before
-  approval, that `ship-execute` can build. Also runs on `/ship-plan` (start
+  approval, that `ship-execute` can build. Also runs on `/shipit:plan` (start
   the arguments with `ultra` for the deepest review), and works inside Claude
   Code plan mode. Not for trivial or single-file changes, quick questions,
   debugging one known bug, or executing an existing plan (use
@@ -138,7 +138,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/lint_plan.py" <plan-file> --dag
 
 Present the plan for approval in one message: the summary, the decisions the user should look at, the assumptions still open, what the review changed, and where the plan is saved. A plan with a blocking open question is not ready; settle the question, or make settling it the first task with a gate. Ask one question with three choices:
 
-- approve and build now: `/ship-execute docs/agent/plans/<slug>.md` (add `solo` to run tasks one at a time). This choice also counts as `ship-execute`'s start confirmation, so say that the build will begin without a second question. If `ship-execute` is not installed, offer to build it in this session card by card, and mention the plugin once.
+- approve and build now: `/shipit:build docs/agent/plans/<slug>.md` (add `solo` to run tasks one at a time). This choice also counts as `ship-execute`'s start confirmation, so say that the build will begin without a second question. If `ship-execute` is not installed, offer to build it in this session card by card, and mention the plugin once.
 - approve and stop here
 - revise
 
@@ -153,7 +153,7 @@ The review is the part of this skill that spends real tokens, so the user choose
 - **Full:** four reviewers always (`executor`, `grounding`, `adversary`, `scope`) plus `security`, `data`, `ops` or `tests` where the plan's content calls for them, then a second agent checks each blocker or major finding. About 10 to 20 agents, plus about 5 for a recheck when findings change the plan. Recommend for most plans.
 - **Ultra:** the full review repeated until a round finds nothing serious (at most three rounds), then rechecks of the revised plan. Typically 20 to 50 agents. Recommend when the work is hard to reverse, touches live data, or has a wide blast radius.
 
-An explicit `/ship-plan ultra` is the user's choice already made; say what will run and proceed.
+An explicit `/shipit:plan ultra` is the user's choice already made; say what will run and proceed.
 
 ## Plan mode
 
@@ -166,7 +166,7 @@ After approval (do this first, do not start implementing):
 1. Save this plan to docs/agent/plans/<slug>.md without this block. Set `approval: approved` and update the Status section.
 2. Run `python3 <absolute path of lint_plan.py> docs/agent/plans/<slug>.md --repo .` and fix what it reports.
 3. If docs/agent/MANIFEST.md exists, write the decision and open-question notes the plan lists under Related, then bring the index up to date: if the file says it is generated, rebuild it with the ship-agent-context skill's `index` command; otherwise add or update this plan's entry by hand.
-4. Tell the user where the plan is, then ask: build now with /ship-execute docs/agent/plans/<slug>.md, or stop here.
+4. Tell the user where the plan is, then ask: build now with /shipit:build docs/agent/plans/<slug>.md, or stop here.
 For approval, look at: <decisions to check> · <assumptions still open> · <what the review changed>
 ```
 

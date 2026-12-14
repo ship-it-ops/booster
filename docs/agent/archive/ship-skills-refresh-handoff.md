@@ -1,6 +1,6 @@
 ---
 type: status
-status: active
+status: completed
 created: 2026-10-04
 updated: 2026-11-02
 author: claude-opus-5-5
@@ -13,6 +13,8 @@ done_when: pr:9
 ---
 
 # Hand-off: refreshing the skills, one at a time (12 of 12 done and live-tested; pull request #9 open)
+
+> Completed: pull request #9 is merged
 
 ## Scope
 

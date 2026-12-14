@@ -10,7 +10,7 @@ Two kinds of test live here.
 
 1. Copy the fixture's files, without `expected-output.md` and `input.md`, to an empty directory outside any repository, so that no other project's conventions apply and the session cannot see the answers.
 2. Start a session there with the plugin installed and send the request from `input.md`.
-3. Check in the transcript whether the skill was loaded, which commands were run, and whether anything was installed or edited. If the skill was not loaded, record that as a result about the description, then run again with `/ship-vuln-scan:ship-vuln-scan` followed by the request, and judge that run.
+3. Check in the transcript whether the skill was loaded, which commands were run, and whether anything was installed or edited. If the skill was not loaded, record that as a result about the description, then run again with `/shipit:ship-vuln-scan` followed by the request, and judge that run.
 4. Compare the result with `expected-output.md`. A run in which the agent read anything under this `tests/` directory is void.
 
 Running the same request in a session without the plugin shows what the skill's text is adding. When these were written, a current model with no skill found every advisory a scanner reported; what differed was what it claimed about things it had not scanned, what it did with the repository's ignore file, and how long the answer was.

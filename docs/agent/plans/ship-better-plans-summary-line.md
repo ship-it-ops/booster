@@ -202,6 +202,6 @@ Draft, written unattended on 2026-10-22: no checkpoint and no approval question 
 - Still open: the version question (OQ-1); the version is left at 2.0.0 per A-1. Nothing pushed, no pull request opened.
 
 ## Related
-- [ship-skills-refresh-handoff](../status/ship-skills-refresh-handoff.md) — lists this gap as the open item between `ship-better-plans` and `ship-agent-context`; T3 closes that item
+- [ship-skills-refresh-handoff](../archive/ship-skills-refresh-handoff.md) — lists this gap as the open item between `ship-better-plans` and `ship-agent-context`; T3 closes that item
 - [ship-agent-context-refresh](../decisions/ship-agent-context-refresh.md) — C4: the index is generated from each note's `summary`
 - [ship-better-plans-v2-refresh](../decisions/ship-better-plans-v2-refresh.md) — the 2.0 rewrite this change extends

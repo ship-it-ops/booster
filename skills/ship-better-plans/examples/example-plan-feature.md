@@ -207,7 +207,7 @@ Full review. Reviewers: executor, grounding, adversary, scope, ops (chosen by th
 - [disputed, scope] per-tenant overrides were not in the request → kept: the user confirmed at the checkpoint that two tenants need a higher limit (A-1).
 
 ## Status
-Approved by the user on 2026-09-14. Next: `/ship-execute docs/agent/plans/per-tenant-api-rate-limiting.md`. Nothing blocked.
+Approved by the user on 2026-09-14. Next: `/shipit:build docs/agent/plans/per-tenant-api-rate-limiting.md`. Nothing blocked.
 
 ## Related
 - `[rate-limit-rollout](../open-questions/rate-limit-rollout.md)` — OQ-1, kept open past this session

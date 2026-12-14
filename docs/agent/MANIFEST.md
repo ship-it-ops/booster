@@ -3,10 +3,6 @@
 <!-- Generated from the notes' frontmatter by ship-agent-context (`agent_context.py index`).
      Do not edit by hand; if this file conflicts in a merge, regenerate it. -->
 
-## Unfinished work
-
-- [ship-skills-refresh-handoff](status/ship-skills-refresh-handoff.md) — Skills refresh: all 12 done and live-tested; pull request #9 opened 2026-11-02 with every plugin one patch above main; the method, what the user has still to rule on, what is still untested
-
 ## Instructions
 
 - [no-claude-attribution-in-commits](instructions/no-claude-attribution-in-commits.md) — No Co-Authored-By or Claude-Session lines in commits
@@ -27,6 +23,7 @@
 - [in-persona-delegates-to-ship-devops](decisions/in-persona-delegates-to-ship-devops.md) — IN persona depth target wired to ship-devops
 - [merge-ship-code-into-booster](decisions/merge-ship-code-into-booster.md) — All 6 ship-code plugins migrated; booster is the single marketplace
 - [obsidian-knowledge-graph-refresh](decisions/obsidian-knowledge-graph-refresh.md) — obsidian-knowledge-graph 1.0.1 rewrite: notes as a record not instructions, a script and a digest hook, writes that ask, nothing overwritten (O1-O14); revises the March 2026 design
+- [one-shipit-plugin-replaces-per-skill-plugins](decisions/one-shipit-plugin-replaces-per-skill-plugins.md) — All engineering skills ship in plugins/shipit (1.4.0) as /shipit:ship-<skill>; skill names and skills/ folders are unchanged; consumer-facing file names and review markers keep their names
 - [plugin-name-matches-source-dir](decisions/plugin-name-matches-source-dir.md) — Marketplace plugin name matches source directory basename
 - [pr-review-auto-resolves-own-threads](decisions/pr-review-auto-resolves-own-threads.md) — Auto-resolve bot-authored threads when finding no longer fires
 - [pr-review-installs-plugin-from-pr-head](decisions/pr-review-installs-plugin-from-pr-head.md) — Dogfood workflow uses local checkout, not main URL
@@ -70,7 +67,8 @@
 
 ## Open questions
 
-- [v2-release-trigger](open-questions/v2-release-trigger.md) — Still open: rewrite shipped as 1.3.2 (a patch), v2 held back
+- [skills-refresh-rulings-and-first-live-review](open-questions/skills-refresh-rulings-and-first-live-review.md) — Rulings on the refresh are in (2026-12-10); still open: the first live review by a person-opened pull request, and the interactive paths of the planner and executor nobody has driven
+- [v2-release-trigger](open-questions/v2-release-trigger.md) — Still open, on hold at the user's word (2026-12-09): no v2 until they say; the one shipit plugin is 1.4.0
 
 ## Scars
 

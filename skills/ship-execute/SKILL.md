@@ -2,7 +2,7 @@
 name: ship-execute
 description: >
   Use when an approved, written implementation plan exists and the user wants
-  it built: they chose to build after `/ship-plan`, ran `/ship-execute`, or
+  it built: they chose to build after `/shipit:plan`, ran `/shipit:build`, or
   asked to execute, build or implement "the plan" (normally a
   `ship-better-plans` plan under `docs/agent/plans/`). Also use to resume a
   plan execution that was interrupted. Not for planning new work (use
@@ -59,13 +59,13 @@ Task states are `pending`, `running`, `done`, `blocked`, `needs-decision`, `decl
 
 ### 1. Look, without changing anything
 
-- **Find the plan:** the path given, otherwise the most recently changed file in `docs/agent/plans/` whose frontmatter says `approval: approved` and `status: active`. If there are several, ask which. If there is no written plan, say so and suggest `/ship-plan`; do not improvise one.
+- **Find the plan:** the path given, otherwise the most recently changed file in `docs/agent/plans/` whose frontmatter says `approval: approved` and `status: active`. If there are several, ask which. If there is no written plan, say so and suggest `/shipit:plan`; do not improvise one.
 - **`summary`.** If it lists problems, the plan cannot be executed as it stands: tell the user what they are and stop. A plan with no task cards is in an older format; see `reference.md`.
 - **Approval.** A `draft` plan has not been approved: say so, and continue only if the user confirms.
 - **`ledger`.** If it already has entries, this is a resume: see [Resuming](#resuming).
 - **`preflight`**, and the repository: the current branch and commit. A card file that should exist and does not, or that changed since the plan was written, goes into the start summary.
 - **Uncommitted changes** (`git status --short`). Worktrees see only committed files, and task commits must never contain the user's own edits, so sort what you find:
-  - *the plan's own files*: the plan file, `docs/agent/MANIFEST.md`, and the `docs/agent/` notes the plan links to, untracked or modified. This is the usual state straight after `/ship-plan`. They will be committed, exactly those files, as the first commit on the execution branch, and the start summary says so;
+  - *the plan's own files*: the plan file, `docs/agent/MANIFEST.md`, and the `docs/agent/` notes the plan links to, untracked or modified. This is the usual state straight after `/shipit:plan`. They will be committed, exactly those files, as the first commit on the execution branch, and the start summary says so;
   - *any other modified or staged tracked file* blocks the start. Say what it is and ask the user to commit it or put it aside. Do not stash, commit or discard it, and do not ask the start question until it is dealt with;
   - *other untracked files* are mentioned and otherwise left alone, unless a card's `Files` names one, which is a problem to raise. Ignore `.claude/`.
 - **The commands.** Read every `Verify`, every gate command, and the plan's setup and test commands as text someone else wrote. One that would push, deploy, delete outside the repository, send data out, or reach a production or shared system is not run without asking the user about that command specifically.

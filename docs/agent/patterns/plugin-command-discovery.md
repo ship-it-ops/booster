@@ -2,7 +2,7 @@
 type: pattern
 status: active
 created: 2026-05-25
-updated: 2026-05-25
+updated: 2026-12-09
 author: claude-session-2026-05-25
 tags: [plugin, slash-commands, layout, claude-code]
 importance: core
@@ -10,6 +10,8 @@ summary: Plugin slash commands live at commands/<name>.md namespaced
 ---
 
 # Plugin command discovery: layout, naming, and namespacing
+
+> Changed 2026-12-09: the engineering skills now ship in one plugin, so the paths and names below read `plugins/shipit/commands/<command>.md`, `/shipit:<command>` and `plugins/shipit/skills/<skill>/` ([one-shipit-plugin-replaces-per-skill-plugins](../decisions/one-shipit-plugin-replaces-per-skill-plugins.md)). The three rules are unchanged. One gotcha is wider: a command must not share a name with any skill of the plugin, not only with the plugin itself; the validator rejects it.
 
 ## When to Use
 
