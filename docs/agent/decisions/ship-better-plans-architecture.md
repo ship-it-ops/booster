@@ -2,7 +2,7 @@
 type: decision
 status: active
 created: 2026-06-09
-updated: 2026-11-02
+updated: 2026-12-17
 author: claude-opus-4-7
 tags: [skill, plugin, planning, audit, workflow, ship-family]
 importance: core
@@ -88,6 +88,7 @@ One skill with auto-trigger enabled (`disable-model-invocation` unset/false) plu
 - If standard-mode audits routinely miss findings that ultra catches → consider promoting one of the ultra-mode features (e.g., adversarial verify) into standard.
 - If Workflow cost becomes a complaint → revisit Open Question #7 (cost surfacing) and consider a "preview the audit shape and cost, confirm" gate.
 - If the `superpowers` flow updates with intake-rigor / audit features that subsume parts of this skill → revisit D1 and consider deprecating overlapping phases.
+  - **Checked 2026-12-17 against `superpowers` 7.0.2 (`brainstorming` + `writing-plans`), by reading both skills, not by running them: not met.** Its plan step has no independent review (its release notes say the subagent plan-review loop was replaced by a self-checklist), and its intake is a multi-turn conversation. What came out of the comparison is the one question before discovery: R1 as amended in [ship-better-plans-v2-refresh](ship-better-plans-v2-refresh.md). Three other differences were noted and not acted on, because the user asked for the intake gap only: it asks for a failing test first in every task, it gives each task a Consumes/Produces block and checks names across tasks, and it checks the plan's length against the spec.
 
 ## Related
 
