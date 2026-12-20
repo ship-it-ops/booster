@@ -48,11 +48,25 @@ The process below exists to produce these five properties. Where a step does not
 
 ## Process
 
-Three reference files hold the detail. Read each when you reach the steps it covers: [`reference-planning.md`](reference-planning.md) for steps 2 to 5; [`reference-cards.md`](reference-cards.md) before you write the specification and the cards, starting with its "How plans go wrong"; [`reference-review.md`](reference-review.md) for step 7 and for revising a plan.
+Three reference files hold the detail. Read each when you reach the steps it covers: [`reference-planning.md`](reference-planning.md) for steps 1 to 5; [`reference-cards.md`](reference-cards.md) before you write the specification and the cards, starting with its "How plans go wrong"; [`reference-review.md`](reference-review.md) for step 7 and for revising a plan.
 
 ### 1. Frame
 
-From the request alone, draft the brief: the problem (what is observably wrong or missing, with no solution in it), why it matters now if the user said, success criteria, non-goals, constraints. Mark each item as stated by the user, inferred, or unknown. Ask nothing yet, because the repository answers many of these better than the user can.
+From the request alone, draft the brief: the problem (what is observably wrong or missing, with no solution in it), what the work is for (what prompted it, and who or what depends on the result), success criteria, non-goals, constraints. Mark each item as stated by the user, inferred, or unknown.
+
+Then decide whether to stop once before discovery. Discovery and design are where this skill spends its effort, and all of it is wasted when it is aimed at the wrong outcome. Ask about an inferred or unknown item only when all three hold:
+
+- only the user can answer it. Do the "Before starting" checks first, and when one search or one note in `docs/agent/` could settle it, look before you ask; discovery proper waits
+- a different answer would change what gets built, or send discovery to different code. A choice of technique for the same result is your design, shown at the checkpoint
+- your reading of it is a guess. A reading you would be surprised to be wrong about is not a guess
+
+What passes is usually what the work is for, what "done" looks like to the user, or a limit they have not mentioned (a deadline, something that must not change). A request that says what to change and why rarely passes. Two cases never stop, whatever passes: work that is plainly small from the request (a rename, a flag, one function), where a wrong reading costs little, and an unattended run.
+
+The stop is one message and one `AskUserQuestion` call: two or three lines on what you take the request to mean, then one question, or two when a second item passes on its own. Each question puts your reading first and the real alternatives after it, and each option says what it would change about the plan, so the user confirms with one choice or types something else. `reference-planning.md` has an example.
+
+When you do not stop but the purpose or the problem in the brief is your inference, say your reading in one line as you begin step 2, with no question in it. The user can correct it while you read; do not wait for a reply.
+
+There is no second round. What is still open stays inferred or unknown and goes to the checkpoint, and every other question waits until then, because the repository answers most of them better than the user can.
 
 ### 2. Discover
 
@@ -77,14 +91,14 @@ Unless the work is small, have the pick challenged before you build on it: give 
 
 ### 4. Checkpoint
 
-This is normally the only stop before approval. Put everything that needs the user in one message: the brief (marking what you inferred), what discovery established, and the approach you recommend with the alternatives and the deciding factor. If this skill started on its own, add that they can tell you to build from this brief without a written plan. Then make one `AskUserQuestion` call. It takes up to four questions; use them in this order of priority:
+Apart from the stop step 1 allows, this is normally the only stop before approval. Put everything that needs the user in one message: the brief (marking what you inferred), what discovery established, and the approach you recommend with the alternatives and the deciding factor. If this skill started on its own, add that they can tell you to build from this brief without a written plan. Then make one `AskUserQuestion` call. It takes up to four questions; use them in this order of priority:
 
 1. the success criteria, if any of them was inferred and not stated
 2. the approach, when there is a real choice, with your recommendation first
 3. anything still open that the repository could not answer and that would change the plan
 4. the review depth for step 7, unless the user already chose it (see [Review depth](#review-depth))
 
-If more than four things would change the design, make a second call instead of guessing. Questions that would not change the design become assumptions with defaults the user can correct when they see the plan. If the goal itself is still unclear after discovery, ask about the goal first, before step 3, and hold this checkpoint as well.
+What the user answered in step 1 is stated, not inferred: show it in the brief and do not ask it again. If more than four things would change the design, make a second call instead of guessing. Questions that would not change the design become assumptions with defaults the user can correct when they see the plan. If the goal itself is still unclear after discovery, ask about the goal first, before step 3, and hold this checkpoint as well.
 
 After the checkpoint the success criteria and the approach are settled. If later work shows either was wrong, say so and come back to the user; do not change them quietly.
 
@@ -189,4 +203,4 @@ If the repository has no `docs/agent/`, create `docs/agent/plans/` and save only
 
 ## When no one can answer
 
-Do not stall and do not invent the user's answers. Skip the checkpoint and the approval question. Take the best-evidenced default for each open item and record it under assumptions with what would settle it. Run a review only if the invocation asked for one. Finish with the written plan, still `approval: draft`, its Status section naming the unconfirmed assumptions, and a final message that lists them and the next steps the user can take.
+Do not stall and do not invent the user's answers. Skip the stop in step 1, the checkpoint and the approval question. Take the best-evidenced default for each open item and record it under assumptions with what would settle it. Run a review only if the invocation asked for one. Finish with the written plan, still `approval: draft`, its Status section naming the unconfirmed assumptions, and a final message that lists them and the next steps the user can take.

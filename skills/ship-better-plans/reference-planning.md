@@ -1,13 +1,46 @@
 # ship-better-plans — planning reference
 
-Detail for steps 2 to 5 of `SKILL.md`: discovery, design, the checkpoint and the specification.
+Detail for steps 1 to 5 of `SKILL.md`: the question before discovery, discovery, design, the checkpoint and the specification.
 
 ## Contents
 
+- [The question before discovery](#the-question-before-discovery)
 - [Discovery](#discovery)
 - [Design](#design)
 - [The checkpoint](#the-checkpoint)
 - [Specification](#specification)
+
+---
+
+## The question before discovery
+
+Step 1 of `SKILL.md` says when to stop. Most requests do not need it. When one does, the whole stop is one message and one `AskUserQuestion` call: one question, or two when a second item passes the tests on its own.
+
+A request that needs it: "add rate limiting to the API". What the limit protects decides what gets built and which code discovery reads, and no file says.
+
+```text
+I read this as: stop one tenant's traffic from slowing the others on the public API.
+
+What should the limit protect?
+  1. Tenants from each other (my reading): per-tenant counters in the API layer
+  2. The service from anonymous abuse: per-IP limits at the edge, before auth
+  3. A paid-tier boundary: the limits come from each tenant's plan
+```
+
+The reading goes in the message; the question and its options go in the call. Give each question two to four options, single choice, with your reading first and labelled as yours.
+
+A request that does not: "add a `--json` flag to the linter so CI can annotate pull requests with its findings". It says what and why, and the repository holds the rest.
+
+A request that gives no reason and still does not stop: "add pagination to GET /orders". The purpose is not a guess, and offset against cursor is a technique for the same result. Because the purpose is your inference, send one line as discovery begins and keep going: "Reading this as: callers fetch the order list in bounded pages, so the response stays a fixed size as orders grow. Say so if the reason is something else."
+
+Not questions for this stop:
+
+- anything a file answers: the framework, where the tests live, what a function returns
+- how to build it: libraries, structure, sequencing, one technique against another for the same result. Those are your design, shown at the checkpoint
+- permission to continue, or a question whose every answer leads to the same plan
+- a list of fields to fill in. When more than two things pass, ask the two whose answers would change the most and carry the rest as inferred
+
+If the answer shows the work is something other than what was asked for (a different problem, or several plans), say so in a line and frame again from the answer. Do not ask a second set of questions.
 
 ---
 

@@ -21,7 +21,7 @@ base: <branch>@<short-sha>
 
 ## Context
 - **Problem:** the observable gap, stated without solution language
-- **Why now:** what it costs to leave it, or "not stated"
+- **Why now:** what prompted the work and what it costs to leave it, or "not stated"
 - **Request:** the user's request, quoted, so the plan can be checked against it
 
 ## Success criteria
