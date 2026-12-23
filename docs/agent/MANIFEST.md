@@ -10,6 +10,7 @@
 
 ## Plans
 
+- [repo-map-for-agent-context](plans/repo-map-for-agent-context.md) — Add a repo map (docs/agent/MAP.md) to ship-agent-context: agents write one line per path, the script checks every line against git, the session-start digest prints the top level within 900 characters, and map problems a… *(approved)*
 - [ship-better-plans-design](plans/ship-better-plans-design.md) — SHIPPED (commit 47be8cc): audited plan-producing skill + plugin *(completed)*
 - [ship-better-plans-summary-line](plans/ship-better-plans-summary-line.md) — Add a summary: frontmatter line to ship-better-plans' four note templates and three example plans, tell the planner to fill it, and make lint_plan.py warn when a plan has none *(approved, completed)*
 - [ship-execute-design](plans/ship-execute-design.md) — SHIPPED (commit 0eeeba8): DAG-aware execution engine + plugin *(completed)*
@@ -29,6 +30,7 @@
 - [pr-review-installs-plugin-from-pr-head](decisions/pr-review-installs-plugin-from-pr-head.md) — Dogfood workflow uses local checkout, not main URL
 - [pr-review-table-driven-summary-format](decisions/pr-review-table-driven-summary-format.md) — Summary body adopts tables and LGTM-style verdict labels
 - [relaxed-approve-decision-matrix](decisions/relaxed-approve-decision-matrix.md) — APPROVE allowed with suggestions and pending CI caveats
+- [repo-map-in-agent-context](decisions/repo-map-in-agent-context.md) — Where things live goes in MAP.md beside the index: one line per path, written by agents, checked against git; problems are warnings, nothing is stamped, and a session that moves files fixes those lines
 - [ship-agent-context-refresh](decisions/ship-agent-context-refresh.md) — ship-agent-context 1.2.1 rewrite: digest hook, notes as a colleague's notes, script-checked hand-offs, generated index (C1-C12)
 - [ship-better-plans-architecture](decisions/ship-better-plans-architecture.md) — Parallel skill, Workflow audit, plan-mode + opt-in control flow (D1-D7)
 - [ship-better-plans-v2-refresh](decisions/ship-better-plans-v2-refresh.md) — Rewrite released as 1.0.1 (drafted as 2.0): cards, linter, grounded review; revises D6/Q3
