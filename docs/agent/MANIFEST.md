@@ -13,6 +13,7 @@
 - [ship-better-plans-design](plans/ship-better-plans-design.md) — SHIPPED (commit 47be8cc): audited plan-producing skill + plugin *(completed)*
 - [ship-better-plans-summary-line](plans/ship-better-plans-summary-line.md) — Add a summary: frontmatter line to ship-better-plans' four note templates and three example plans, tell the planner to fill it, and make lint_plan.py warn when a plan has none *(approved, completed)*
 - [ship-execute-design](plans/ship-execute-design.md) — SHIPPED (commit 0eeeba8): DAG-aware execution engine + plugin *(completed)*
+- [ship-handoff-skill](plans/ship-handoff-skill.md) — New ship-handoff skill with /shipit:handoff and /shipit:pickup. The hand-off stays a status note; agent_context.py gains handoff (seal from git, refuse a weak note, print the command) and pickup (what moved since); a ba… *(approved)*
 - [ship-vuln-skills-design](plans/ship-vuln-skills-design.md) — SHIPPED (commit 536bee9): ship-vuln-scan + ship-vuln-fix CVE skills *(completed)*
 
 ## Decisions
@@ -38,6 +39,7 @@
 - [ship-devops-refresh](decisions/ship-devops-refresh.md) — ship-devops 0.2.1 rewrite: what breaks when and for whom, run rules by what a command touches, writing guidance, no verdicts (V1-V12)
 - [ship-execute-architecture](decisions/ship-execute-architecture.md) — Standalone DAG-aware executor; ship-code delegation (E1-E5)
 - [ship-execute-v2-refresh](decisions/ship-execute-v2-refresh.md) — Rewrite released as 1.0.1 (drafted as 2.0): plan reader, git protocol, local review; revises E5
+- [ship-handoff-design](decisions/ship-handoff-design.md) — ship-handoff is a separate skill with /shipit:handoff and /shipit:pickup; a hand-off stays a status note that agent_context.py seals (handoff) and checks before work continues (pickup); a baseline is measured before the…
 - [ship-reviewed-prs-refresh](decisions/ship-reviewed-prs-refresh.md) — 1.3.2 rewrite: review script, lenses, thread dispositions (R1-R13)
 - [ship-secure-code-refresh](decisions/ship-secure-code-refresh.md) — ship-secure-code 1.0.1 rewrite: a finding is a traced path, no verdicts, nothing in the repo can switch a finding off, writing guidance (S1-S12)
 - [ship-tested-code-refresh](decisions/ship-tested-code-refresh.md) — ship-tested-code 1.1.1 rewrite: would the test fail if the behaviour were wrong; integrity when writing tests (T1-T12)

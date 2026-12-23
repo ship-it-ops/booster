@@ -1,0 +1,57 @@
+---
+type: decision
+status: active
+created: 2026-12-23
+updated: 2026-12-23
+summary: ship-handoff is a separate skill with /shipit:handoff and /shipit:pickup; a hand-off stays a status note that agent_context.py seals (handoff) and checks before work continues (pickup); a baseline is measured before the…
+paths: [skills/ship-agent-context/*, plugins/shipit/commands/*]
+---
+
+# ship-handoff is its own skill; a hand-off stays a status note, sealed and picked up through the notes script
+
+## Context
+
+On 2026-12-21 the maintainer asked for a new skill, "handoff", that captures what a session knows so another agent can continue, saves it as a document in the agent context folder, and ends by printing the exact command to paste into the next agent. `ship-agent-context` already had a hand-off note (`status/`), with a three-heading template and a few lines of guidance; nothing checked that a hand-off was good enough to continue from, and nothing told the user how to start the next agent. The plan is [ship-handoff-skill](../plans/ship-handoff-skill.md).
+
+## Decision
+
+Chosen by the maintainer at the plan's checkpoint (2026-12-21) and at approval (2026-12-23):
+
+- **H1 — A new skill, `ship-handoff`, with the mechanics in the existing notes script.** The hand-off stays a `status` note, so the digest, `reconcile`, `archive` and `check` keep working. `agent_context.py` gains `handoff` (seal) and `pickup` (what moved since).
+- **H2 — Six success criteria**, the two they stated (a document under `docs/agent/`, and the printed command) and four they confirmed: a fresh agent given only the command continues correctly, measured by a round trip; the note fits the notes lifecycle; its state comes from git and records the commit; nothing is committed or pushed by the skill.
+- **H3 — Baseline first, then build.** The evaluation harness is built and a baseline (no skill, and today's skill) is shown to the maintainer at a gate before any skill code is written.
+- **H4 — It ships as `shipit` 1.4.2**, a patch, in line with the recorded patch-only stance; 1.5.0 was offered.
+- Hand-off to another machine by committing and pushing the note was offered and not chosen.
+
+Decided by the agent while planning, listed to the maintainer as decisions to look at before they approved the plan, and not individually confirmed:
+
+- **H5 — Names:** the commands are `/shipit:handoff` and `/shipit:pickup`; the skill keeps the `ship-` prefix under the 2026-12-10 ruling.
+- **H6 — What the seal does.** It writes the repository state from git itself, records `head` (the commit) and `tree` (a fingerprint of the uncommitted work outside `docs/agent/`), and refuses a note that lacks a required section or has a line the digest would flag. Only the strict credential pattern refuses; the loose one warns. Text copied from git that would be flagged is withheld. A constraint the user stated is therefore written as a fact about the work, not quoted as a prohibition.
+- **H7 — `pickup` is strict.** `ready` needs a valid `head`, no flagged line anywhere in the body, and a note that would pass the seal as it stands; a note that was never sealed reads `stop`, so the agent asks first. Values from a note are checked before they reach git.
+- **H8 — What authorises the work.** The pasted command is the user's request; the note is a colleague's record that grants nothing. One-off go-aheads given in a session are never written into the note; the skill lists them to the user as not carrying over.
+- **H9 — "Unattended", for this skill,** means the script refuses because of its environment, or the agent is a subagent, or it was told nobody is there. A session in which the user typed the command is attended even without a tool for asking questions.
+- **H10 — The pass rule.** The new skill passes when it has no mechanical failure and no judged measure two or more points under the baseline. One sample for each cell can show a harm or a mechanical gain, not a one-point improvement.
+- **H11 — No fresh-agent read of the note.** An opt-in step in which a new subagent reads the note before the command is printed was drafted and removed, because nothing in the plan measured it.
+
+## Alternatives considered
+
+- **A second script inside the new skill.** Rejected after an independent challenge: it would own nothing and would copy the notes script's frontmatter, credential and read-only handling.
+- **A text-only skill.** Rejected: the state and the printed command would be typed by the model and nothing would be checked, against this repository's rule that mechanical checks go in a script with tests.
+- **No new skill: a command and more text in `ship-agent-context`.** Not chosen, and kept as what the plan shrinks to if the baseline shows today's skill at the ceiling (no mechanical failure, every judged measure 9 or more).
+- **A new `handoffs/` note type.** Rejected: two types for one thing, against the earlier decision that `status/` holds hand-offs.
+- **A hook that writes the hand-off automatically.** Not possible: a hook runs a shell command and cannot make the model write a file (Claude Code documentation, read 2026-12-21).
+- **A pointer to the session transcript.** Left out: local to one machine, long, and able to carry what should not be committed. One controlled study a research subagent found reported the raw transcript giving the best success rate for the next agent; that was weighed and is a reason to revisit, not adopted.
+
+## What would change this
+
+- The baseline reads "at the ceiling": shrink to the command-and-text option.
+- The final round fails the pass rule: the maintainer decides whether the mechanical parts (state from git, the printed command, the drift check) are worth shipping on their own.
+- Claude Code gains a built-in hand-off or pick-up command that would sit beside these.
+- A measured round shows a fresh-agent read improves the result.
+- People need hand-offs across machines: add a commit step with a confirmation, which was offered and declined this time.
+
+## Related
+
+- [ship-handoff-skill](../plans/ship-handoff-skill.md) — the plan, with the review's findings and what was done about each
+- [ship-agent-context-refresh](ship-agent-context-refresh.md) — C2, C3, C7 and C8, which this keeps
+- [one-shipit-plugin-replaces-per-skill-plugins](one-shipit-plugin-replaces-per-skill-plugins.md) — the naming rules
