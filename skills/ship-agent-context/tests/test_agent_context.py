@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "agent_context.py")
@@ -762,6 +763,118 @@ class Parsing(unittest.TestCase):
         self.assertEqual(agent_context.expiry_of({"fm": {"until": "2026-09-15"}}), "2026-09-15")
         self.assertEqual(agent_context.expiry_of({"fm": {"scope": "until:2026-09-15"}}), "2026-09-15")
         self.assertIsNone(agent_context.expiry_of({"fm": {"scope": "always"}}))
+
+
+class MapParsing(unittest.TestCase):
+    def test_claims_sections_and_odd_lines(self):
+        lines = [
+            "# Repo map",
+            "",
+            "Prose is not parsed, whatever `prose/` it names.",
+            "",
+            "## Layout",  # line 5
+            "",
+            "- `src/` — the command-line tool",  # 7
+            "- `tests/` - vitest suites",
+            "* `README.md`: what the project is",
+            "- see the wiki for the rest",  # 10
+            "- **`legacy/`** — the old exporter",
+            "",
+            "```",
+            "- `fenced/` — inside a code block",
+            "```",
+            "",
+            "<!--",
+            "- `hidden/` — inside a comment",
+            "-->",
+            "",
+            "## `src/`",  # 21
+            "",
+            "- `src/cli/flags.ts#exportFlags` — every flag is declared here",  # 23
+            "",
+            "## tests/",  # 25
+            "",
+            "  - `tests/export.test.ts` — the export suite",  # 27
+        ]
+        parsed = agent_context.parse_map("\n".join(lines) + "\n")
+
+        def claim(line, section, path, symbol, text):
+            return {"line": line, "section": section, "path": path, "symbol": symbol, "text": text}
+
+        layout = [claim(7, "Layout", "src/", None, "the command-line tool"),
+                  claim(8, "Layout", "tests/", None, "vitest suites"),
+                  claim(9, "Layout", "README.md", None, "what the project is")]
+        src = [claim(23, "src/", "src/cli/flags.ts", "exportFlags", "every flag is declared here")]
+        tests = [claim(27, "tests/", "tests/export.test.ts", None, "the export suite")]
+        self.assertEqual(parsed["sections"], [
+            {"name": "Layout", "area": None, "line": 5, "items": layout},
+            {"name": "src/", "area": "src/", "line": 21, "items": src},
+            {"name": "tests/", "area": "tests/", "line": 25, "items": tests},
+        ])
+        self.assertEqual(parsed["items"], layout + src + tests)
+        self.assertEqual(parsed["odd"], [(10, "see the wiki for the rest"), (11, "**`legacy/`** — the old exporter")])
+        for skipped in ("prose/", "fenced/", "hidden/"):
+            self.assertNotIn(skipped, repr(parsed))
+
+    def test_star_stays_inside_one_segment(self):
+        self.assertTrue(agent_context.seg_match("skills/*/", "skills/a/"))
+        self.assertFalse(agent_context.seg_match("skills/*/", "skills/a/b/"))
+        self.assertTrue(agent_context.seg_match("src/*.ts", "src/main.ts"))
+        self.assertFalse(agent_context.seg_match("src/*.ts", "src/cli/main.ts"))
+
+
+class Map(Base):
+    def state(self, claim, tree=None, **kw):
+        """The state of one claim, written as it would be between the backticks of a map line."""
+        item = agent_context.parse_map("- `%s` — x\n" % claim)["items"][0]
+        return agent_context.claim_state(item, tree or agent_context.git_tree(self.repo), self.repo, **kw)
+
+    def test_claim_states(self):
+        tree = agent_context.git_tree(self.repo)
+        for claim in ("src/cli/", "src/cli", "src/*/", "src/*/flags.ts", "src/cli/flags.ts#exportFlags"):
+            self.assertEqual(self.state(claim, tree), ("ok", None), claim)
+        self.assertEqual(self.state("src/cli/flags.ts#noSuchSymbol", tree), ("symbol-missing", None))
+        self.assertEqual(self.state("src/cli/flags.ts#noSuchSymbol", tree, symbols=False), ("ok", None))
+        self.assertEqual(self.state("src/nope.ts", tree), ("gone", None))
+        # A case-insensitive volume says Src/cli exists; git, which decides, has only src/cli.
+        self.assertEqual(self.state("Src/cli/", tree), ("gone", None))
+        self.assertEqual(self.state("../x", tree), ("bad-path", None))
+        self.assertEqual(self.state("/etc/hosts", tree), ("bad-path", None))
+        self.assertEqual(self.state("src/*/nothing.ts", tree), ("no-match", None))
+
+        with open(os.path.join(self.repo, "src", "draft.ts"), "w") as f:
+            f.write("export {};\n")
+        self.assertEqual(self.state("src/draft.ts"), ("untracked", None))
+
+        os.symlink("src", os.path.join(self.repo, "lnk"))
+        self.git("add", "lnk")
+        tree = agent_context.git_tree(self.repo)
+        self.assertEqual(tree["links"], {"lnk"})
+        self.assertEqual(self.state("lnk", tree), ("ok", None))
+        self.assertEqual(self.state("lnk/", tree), ("ok", None))
+        self.assertEqual(self.state("lnk/cli/flags.ts", tree), ("through-link", "lnk"))
+
+        os.remove(os.path.join(self.repo, "src", "export", "upload.ts"))
+        tree = agent_context.git_tree(self.repo)
+        self.assertEqual(self.state("src/export/upload.ts", tree), ("missing", None))
+        self.assertEqual(self.state("src/export/upload.ts#anything", tree), ("missing", None))
+
+        with mock.patch("os.path.getsize", side_effect=OSError("cannot be sized")):
+            self.assertEqual(self.state("src/cli/flags.ts#noSuchSymbol", tree), ("ok", None))
+
+    def test_uncovered_directories(self):
+        def uncovered(text, **kw):
+            return agent_context.map_uncovered(agent_context.parse_map(text), agent_context.git_tree(self.repo), self.repo, **kw)
+
+        layout = "## Layout\n\n- `src/` — the tool\n- `docs/` — notes\n- `tests/` — the suites\n"
+        self.assertEqual(uncovered(layout), [("legacy", None), ("scripts", None)])
+        area = layout + "\n## src/\n\n- `src/cli/flags.ts` — every flag\n"
+        self.assertEqual(uncovered(area), [("legacy", None), ("scripts", None), ("src/export", "src/")])
+        self.assertEqual(uncovered(area, areas=False), [("legacy", None), ("scripts", None)])
+        self.assertEqual(uncovered(area + "- `src/*/` — one folder per command\n"), [("legacy", None), ("scripts", None)])
+        # Deleted here but not staged: git still lists it, and the map has nothing to say about it yet.
+        shutil.rmtree(os.path.join(self.repo, "legacy"))
+        self.assertEqual(uncovered(area), [("scripts", None), ("src/export", "src/")])
 
 
 if __name__ == "__main__":

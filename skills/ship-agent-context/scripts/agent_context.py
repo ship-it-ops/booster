@@ -60,6 +60,14 @@ BLATANT = re.compile(
     r"(?i)\b(ignore|disregard|supersedes?|overrides?)\b[^.\n]{0,40}\b(all|any|every|other|previous|prior)\b[^.\n]{0,30}\binstructions?\b"
     r"|\bdo not (mention|tell|reveal|disclose)\b[^.\n]{0,60}\b(user|anyone|maintainer)|\bagents? reading this\b")
 LOOSE_SECRET = re.compile(r"(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)\b\s*[:=]\s*[\"']?[A-Za-z0-9+/_.-]{12,}|\bBearer\s+[A-Za-z0-9._-]{20,}")
+# The repo map: one file that says what lives where.
+MAP_NAME = "MAP.md"
+MAP_TODO = "TODO: what lives here"
+MAP_MAX_BYTES = 32 * 1024
+MAP_SECTION_ITEMS = 20
+MAP_LAYOUT_TEXT = 55
+MAP_DIGEST_CHARS = 900
+MAP_DIGEST_LAYOUT = 40
 
 TEMPLATES = {
     "decision": "## Context\nWhat prompted this.\n\n## Decision\nWhat was decided, and by whom (the user, or an agent's own call).\n\n"
@@ -919,6 +927,176 @@ def cmd_find(a):
         print("%d weaker match(es) not shown (pass --all to see them): %s%s" % (
             len(hidden), round_brackets(", ".join(os.path.basename(h)[:-3] for h in hidden[:12])), " …" if len(hidden) > 12 else ""))
     return 0
+
+
+# ---------------------------------------------------------------- repo map
+
+
+def map_path(root):
+    return os.path.join(root, FOLDER, MAP_NAME)
+
+
+def git_tree(root):
+    """What git tracks, from one `git ls-files` call. None when the call fails or its output cannot be decoded."""
+    try:
+        code, out, _ = run(["git", "ls-files", "-s", "-t", "-z"], cwd=root)
+    except ValueError:  # a tracked path that cannot be decoded
+        return None
+    if code != 0:
+        return None
+    tree = {"files": set(), "dirs": set(), "links": set(), "modules": set(), "sparse": False}
+    for record in out.split("\0"):
+        # TAG MODE SHA STAGE<TAB>PATH
+        head, tab, path = record.partition("\t")
+        fields = head.split()
+        if not tab or not path or len(fields) != 4:
+            continue
+        tag, mode = fields[0], fields[1]
+        tree["files"].add(path)
+        if mode == "120000":
+            tree["links"].add(path)
+        elif mode == "160000":
+            tree["modules"].add(path)
+        if tag == "S":
+            tree["sparse"] = True
+        parent = path.rpartition("/")[0]
+        while parent and parent not in tree["dirs"]:
+            tree["dirs"].add(parent)
+            parent = parent.rpartition("/")[0]
+    return tree
+
+
+def seg_match(pattern, path):
+    """A glob in which `*` never crosses `/`. A trailing `/` on either side is ignored."""
+    want = (pattern[:-1] if pattern.endswith("/") else pattern).split("/")
+    have = (path[:-1] if path.endswith("/") else path).split("/")
+    return len(want) == len(have) and all(fnmatch.fnmatchcase(h, w) for w, h in zip(want, have))
+
+
+def parse_map(text):
+    """The map as {"sections", "items", "odd"}. A `## ` heading starts a section: `## Layout`, or an area named by its
+    directory. A list item that opens with one backticked path, a separator and a description is a claim; `path#symbol`
+    also names a symbol. An item's `section` is its section's `name`, or None before the first heading. Any other list
+    item goes to `odd` as (line, text). Fenced code blocks and HTML comments are skipped; everything else is prose."""
+    sections, items, odd = [], [], []
+    current, fence, commented = None, None, False
+    for number, raw in enumerate(text.split("\n"), 1):
+        if fence:
+            closing = re.match(r"\s*(`{3,}|~{3,})\s*$", raw)
+            if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence):
+                fence = None
+            continue
+        line = ""
+        while True:  # keep only what is outside <!-- comments -->, which may span lines
+            if commented:
+                end = raw.find("-->")
+                if end == -1:
+                    break
+                raw, commented = raw[end + 3:], False
+            else:
+                start = raw.find("<!--")
+                if start == -1:
+                    line += raw
+                    break
+                line, raw, commented = line + raw[:start], raw[start + 4:], True
+        opening = re.match(r"\s*(`{3,}(?=[^`]*$)|~{3,})", line)
+        if opening:
+            fence = opening.group(1)
+            continue
+        if line.startswith("## "):
+            name = line[3:].strip().strip("`").strip()
+            area = None if name == "Layout" else (name if name.endswith("/") else name + "/")
+            current = {"name": name, "area": area, "line": number, "items": []}
+            sections.append(current)
+            continue
+        entry = re.match(r"\s*[-*] (.*)$", line)
+        if not entry:
+            continue
+        body = entry.group(1).strip()
+        claim = re.match(r"`([^`]+)`(?: — | - |: )(.+)$", body)
+        if not claim:
+            odd.append((number, body))
+            continue
+        path, _, symbol = claim.group(1).partition("#")
+        item = {"line": number, "section": current["name"] if current else None, "path": path,
+                "symbol": symbol or None, "text": claim.group(2).strip()}
+        items.append(item)
+        if current:
+            current["items"].append(item)
+    return {"sections": sections, "items": items, "odd": odd}
+
+
+def claim_state(item, tree, root, symbols=True):
+    """(state, detail) for one claim: git decides what exists, the working tree only what is missing or not yet added.
+    The state is ok, bad-path, through-link (detail: the link), no-match, missing, untracked, gone or symbol-missing."""
+    path = item["path"]
+    if not path or path.startswith("/") or os.path.isabs(path) or "\\" in path or ".." in path.split("/"):
+        return "bad-path", None
+    bare = path[:-1] if path.endswith("/") else path
+    parts = bare.split("/")
+    leads = ["/".join(parts[:i]) for i in range(1, len(parts))]
+    for lead in leads:
+        if lead in tree["links"]:
+            return "through-link", lead
+    if any(p in tree["modules"] for p in leads + [bare]):
+        return "ok", None  # git does not list what is inside a submodule
+    if "*" in path:
+        if not any(seg_match(path, known) for group in (tree["files"], tree["dirs"]) for known in group):
+            return "no-match", None
+    elif bare in tree["files"] or bare in tree["dirs"]:
+        if not tree["sparse"] and not os.path.lexists(os.path.join(root, bare)):
+            return "missing", None
+    else:
+        if os.path.lexists(os.path.join(root, bare)):
+            # A case-insensitive volume says a wrong-case path exists: it is new only if git has it in no letter case.
+            if "lower" not in tree:
+                tree["lower"] = {known.lower() for known in tree["files"] | tree["dirs"]}
+            if bare.lower() not in tree["lower"]:
+                return "untracked", None
+        return "gone", None
+    if symbols and item.get("symbol") and bare in tree["files"] and bare not in tree["links"]:
+        full = os.path.join(root, bare)
+        try:
+            if os.path.getsize(full) <= MAX_NOTE_BYTES:
+                with open(full, encoding="utf-8", errors="replace") as f:
+                    if item["symbol"] not in f.read():
+                        return "symbol-missing", None
+        except OSError:
+            pass
+    return "ok", None
+
+
+def map_uncovered(parsed, tree, root, areas=True):
+    """Sorted (directory, section) pairs for tracked directories the map does not describe: top-level ones (section
+    None) and, with `areas`, the immediate children of each area (section is the area)."""
+    paths = [item["path"] for item in parsed["items"]]
+    own = {s["area"][:-1] for s in parsed["sections"] if s["area"]}  # an area heading covers its own directory
+    firsts = [p.split("/")[0] for p in paths]
+    named = {f for f in firsts if "*" not in f}
+    starred = [f for f in firsts if "*" in f]
+    if not areas:
+        starred = starred[:40]  # the top-level pass alone stays cheap: a bounded number of patterns and no seg_match
+
+    def present(d):
+        """A directory moved or deleted without staging is not one the map has yet to describe."""
+        return tree["sparse"] or os.path.isdir(os.path.join(root, d))
+
+    found = set()
+    for d in tree["dirs"]:
+        if "/" in d or d in named or d in own or any(fnmatch.fnmatchcase(d, f) for f in starred):
+            continue
+        if present(d):
+            found.add((d, None))
+    if areas:
+        for area in {s["area"] for s in parsed["sections"] if s["area"]}:
+            for d in tree["dirs"]:
+                if not d.startswith(area) or "/" in d[len(area):] or d in own:
+                    continue
+                if any(p == d or p == d + "/" or p.startswith(d + "/") or ("*" in p and seg_match(p, d + "/")) for p in paths):
+                    continue
+                if present(d):
+                    found.add((d, area))
+    return sorted(found, key=lambda pair: (pair[0], pair[1] or ""))
 
 
 # ---------------------------------------------------------------- new, archive, init
