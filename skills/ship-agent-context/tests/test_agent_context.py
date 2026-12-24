@@ -678,8 +678,11 @@ class NewArchiveFind(Base):
     def test_init_creates_a_folder_with_a_readme(self):
         bare = os.path.join(os.path.dirname(self.repo), "c-bare")
         self.assertEqual(self.run_script("find", "x", cwd=bare).returncode, 2)
-        self.ok("init", cwd=bare)
+        out = self.ok("init", cwd=bare)
+        self.assertTrue(out.endswith('\nNext, build the repo map: "map init" writes a skeleton to fill in.\n'), out)
         self.assertTrue(os.path.exists(os.path.join(bare, "docs", "agent", "README.md")))
+        with open(os.path.join(bare, "docs", "agent", "README.md")) as f:
+            self.assertIn("\n- `MAP.md` is the repo map: where things live, one line per path.", f.read())
         self.assertTrue(os.path.exists(os.path.join(bare, "docs", "agent", "MANIFEST.md")))
         self.assertEqual(self.run_script("init", cwd=bare).returncode, 2)
         self.assertEqual(self.run_script("digest", cwd=bare).stdout, "")  # nothing to say about an empty folder
@@ -1431,6 +1434,69 @@ class Map(Base):
         # No map, no list, whatever has moved.
         os.remove(self.path("MAP.md"))
         self.assertEqual(said("MAP.md"), ['No docs/agent/MAP.md here; "map init" writes one.'])
+
+    def test_find_prints_map_lines_before_notes(self):
+        def found(*terms):
+            return self.ok("find", *terms).splitlines()
+
+        notes = found("src/cli/flags.ts", "gone")  # with no map: the notes, and nothing above them
+        self.assertTrue(notes[0].startswith("docs/agent/"), notes)
+        with open(os.path.join(self.repo, "src", "draft.ts"), "w") as f:
+            f.write("export {};\n")
+        os.remove(os.path.join(self.repo, "src", "export", "upload.ts"))
+        text = "\n".join([
+            "# Repo map", "", "## Layout", "",
+            "- `src/` — the command-line tool",
+            "- `legacy/` — the old PHP exporter [frozen]",
+            "- `tests/` — " + "x" * 200,
+            "- `*.json` — package and compiler settings",
+            "", "## src/", "",
+            "- `src/cli/flags.ts#exportFlags` — every flag of every subcommand",
+            "- `src/gone.ts` — moved away long ago",
+            "- `src/draft.ts` — not added to git yet",
+            "- `src/export/upload.ts` — sends the finished file",
+            "- `src/*/run.ts` — one runner for each command",
+            "- `src/*/schema.ts` — the shape of each command's input",
+            "- `src/cli/main.ts` — the entry point", ""])
+        self.write("MAP.md", text)
+        head = "On the map (docs/agent/MAP.md):"
+        src = "  `src/` — the command-line tool"
+        flags = "  `src/cli/flags.ts#exportFlags` — every flag of every subcommand"
+        gone = "  `src/gone.ts` — moved away long ago (path is gone)"
+        draft = "  `src/draft.ts` — not added to git yet"
+        upload = "  `src/export/upload.ts` — sends the finished file (path is gone)"
+        runners = "  `src/*/run.ts` — one runner for each command"
+        # The map comes first: the claim for the directory the path is in, the claim for the path, and the claim that
+        # has the word. The notes follow as they were.
+        self.assertEqual(found("src/cli/flags.ts", "gone"), [head, src, flags, gone] + notes)
+        # A file git tracks that was removed here is gone as well. One that is on disk and not yet added is not.
+        self.assertEqual(found("src/export/upload.ts")[:3], [head, src, upload])
+        self.assertEqual(found("src/draft.ts"), [head, src, draft, "No notes mention src/draft.ts."])
+        # A word is looked for whole and in any letter case, and the map's square brackets are printed round.
+        self.assertEqual(found("FROZEN")[:2], [head, "  `legacy/` — the old PHP exporter (frozen)"])
+        self.assertNotIn(head, found("froze"))
+        # A pattern that matches no file is gone too.
+        self.assertEqual(found("schema")[:2], [head, "  `src/*/schema.ts` — the shape of each command's input (path is gone)"])
+        # A path finds what the map has below it, and a pattern that fits it.
+        self.assertEqual(found("src/export")[:3], [head, src, upload])
+        self.assertEqual(found("src/export/run.ts")[:3], [head, src, runners])
+        # What git tracks is a path with no slash in it too.
+        self.assertEqual(found("package.json")[:2], [head, "  `*.json` — package and compiler settings"])
+        # No more than six claims, the first in the file, and no more than 160 characters of a description.
+        self.assertEqual([line for line in found("src") if line == head or line.startswith("  `")],
+                         [head, src, flags, gone, draft, upload, runners])
+        self.assertEqual(found("tests/export.test.ts")[:2], [head, "  `tests/` — " + "x" * 159 + "…"])
+
+        # A map that cannot be checked, or whose reading fails, says nothing; nor does one that cannot be read.
+        self.assertEqual(agent_context.map_matches(self.repo, ["gone"]), [head, gone])
+        with mock.patch.object(agent_context, "git_tree", return_value=None):
+            self.assertEqual(agent_context.map_matches(self.repo, ["gone"]), [])
+        with mock.patch.object(agent_context, "parse_map", side_effect=RuntimeError("boom")):
+            self.assertEqual(agent_context.map_matches(self.repo, ["gone"]), [])
+        elsewhere = os.path.join(self.tmp, "MAP.md")
+        os.rename(self.path("MAP.md"), elsewhere)
+        os.symlink(elsewhere, self.path("MAP.md"))
+        self.assertEqual(found("src/cli/flags.ts", "gone"), notes)
 
 
 if __name__ == "__main__":

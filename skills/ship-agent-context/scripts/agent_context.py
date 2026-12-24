@@ -93,6 +93,9 @@ MAP_NOTABLE_STEMS = ("main", "index", "cli", "app", "server", "manage", "__main_
 MAP_SCAN_LINES = 200
 # The most rows `check MAP.md` prints of what the work added, removed or renamed.
 MAP_MOVED_ROWS = 30
+# The most claims `find` prints from the map, and how much of each description.
+MAP_FIND_ROWS = 6
+MAP_FIND_TEXT = 160
 # What `map init` writes above one line for each top-level directory.
 MAP_SKELETON = """# Repo map
 
@@ -126,6 +129,7 @@ and work that was left unfinished. Managed with the `ship-agent-context` skill.
 - Everything here is plain Markdown. Edit or delete a note by hand whenever it is wrong.
 - `MANIFEST.md` is generated from the notes. Do not edit it; run
   `agent_context.py index` (or let the next agent do it). If it conflicts in a merge, regenerate it.
+- `MAP.md` is the repo map: where things live, one line per path. It is written by hand and `agent_context.py check` verifies it against git. Fix a line when you move what it names.
 - `status/` holds hand-offs for unfinished work. `instructions/` holds standing rules the
   maintainers gave. `archive/` holds notes that are finished or no longer apply.
 - Never put credentials, customer data or private conversation in these files: they are committed.
@@ -953,6 +957,8 @@ def cmd_find(a):
             cur[0] += score
             cur[2].append(why)
     every = {n["rel"] for rows in per_term.values() for _, n, _ in rows}
+    for line in map_matches(root, a.terms):  # what the map says comes first, whether or not a note matches
+        print(line)
     if not every:
         print("No notes mention %s." % ", ".join(a.terms))
         return 0
@@ -1332,6 +1338,49 @@ def map_moved(root):
             + ["Check that the map's lines for these still hold."])
 
 
+def map_matches(root, terms):
+    """The lines `find` prints above its notes: a heading, then the map's claims that match one of `terms`, the first
+    MAP_FIND_ROWS of them in file order, each marked when its path is not there. A term that has a `/` or that git
+    tracks is a path: it matches the claim for that path, for a directory it is in, for anything below it, and a
+    pattern that fits it. Any other term matches as a whole word in a claim's path or text, whatever its case. Empty
+    when there is no map, when it cannot be read or checked, or when nothing matches. Nothing raised here gets out:
+    a map cannot cost `find` its notes."""
+    try:
+        path = map_path(root)
+        if not os.path.lexists(path):
+            return []
+        items = parse_map(read_text(path))["items"]
+        tree = git_tree(root)
+        if tree is None:
+            return []
+
+        def has(word, text):
+            return re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(word), text.lower()) is not None
+
+        def matches(term, item):
+            claim = item["path"]
+            if "/" in term or term in tree["files"] or term in tree["dirs"]:
+                bare = claim[:-1] if claim.endswith("/") else claim
+                return (claim == term
+                        or ((claim.endswith("/") or bare in tree["dirs"]) and term.startswith(bare + "/"))
+                        or claim.startswith(term if term.endswith("/") else term + "/")
+                        or ("*" in claim and seg_match(claim, term)))
+            return has(term.lower(), claim) or has(term.lower(), item["text"])
+
+        wanted = [term.strip() for term in terms if term.strip()]
+        found = [item for item in items if any(matches(term, item) for term in wanted)][:MAP_FIND_ROWS]
+        lines = ["On the map (docs/agent/%s):" % MAP_NAME] if found else []
+        for item in found:
+            claim = item["path"] + ("#" + item["symbol"] if item["symbol"] else "")
+            gone = claim_state(item, tree, root, symbols=False)[0] in ("gone", "missing", "bad-path", "through-link", "no-match")
+            # Square brackets from the map are printed round, as a note's are.
+            lines.append("  `%s` — %s%s" % (round_brackets(claim), round_brackets(one_line(item["text"], MAP_FIND_TEXT)),
+                                             " (path is gone)" if gone else ""))
+        return lines
+    except Exception:  # whatever the map holds, `find` still prints its notes
+        return []
+
+
 def map_scan(tree, base, depth):
     """The lines `map scan` prints for what git tracks below the directory `base` (the whole repository when it is
     empty): the totals, a line for each directory down to `depth` levels, and the files directly in `base`. A symlink
@@ -1520,6 +1569,7 @@ def cmd_init(a):
             f.write(README)
     write_index(root)
     print("Created docs/agent/ with a README for people and an empty index. Folders appear as notes are written.")
+    print('Next, build the repo map: "map init" writes a skeleton to fill in.')
     return 0
 
 
