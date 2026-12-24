@@ -3,7 +3,7 @@ type: plan
 status: active
 approval: approved
 created: 2026-12-22
-updated: 2026-12-23
+updated: 2026-12-24
 summary: New ship-handoff skill with /shipit:handoff and /shipit:pickup. The hand-off stays a status note; agent_context.py gains handoff (seal from git, refuse a weak note, print the command) and pickup (what moved since); a baseline round trip is measured before the build
 author: claude-fable-5-2
 tags: [skill, handoff, agent-context, evaluation]
@@ -369,7 +369,18 @@ These last edits changed T1, T2, T3, T5, T6 and several criteria after the only 
 Not covered by the review: anything that needs a person (the questions the skill asks), a real GitHub remote, and the harness itself, which first meets the real CLI at the 3-run step that opens the gate.
 
 ## Status
-Approved by the user on 2026-12-23, with "approve and build now" and version 1.4.2. Next: `/shipit:build docs/agent/plans/ship-handoff-skill.md`, which pauses at the gate on T4 for the baseline. The edits made after the recheck were not independently re-read (see Audit); the user approved knowing that. Nothing blocked.
+Approved by the user on 2026-12-23, with "approve and build now" and version 1.4.2. The edits made after the recheck were not independently re-read (see Audit); the user approved knowing that.
+
+**Paused on 2026-12-24, before any task was built.** A second approved plan from another session, the repo map for `ship-agent-context` (branch `plan/repo-map-for-agent-context`, commit `610bba0`), changes the same script, the same tests, the same skill text and the same release files from the same base, and also claims 1.4.2. Asked which is built first, the user chose the repo map. This run created the branch `ship/ship-handoff-skill` and made one commit on it (`ad19290`: this plan, its decision note and the index); every task is still `pending` in the run ledger, and the checkout was put back on `main`.
+
+Do not build this plan as it stands. Once the repo map is on `main`, revise it first (`ship-better-plans`, "Revising a plan"):
+
+- move this branch onto the new `main` and set `base` to it;
+- check every fact that cites `agent_context.py`, its tests, `SKILL.md`, `reference.md`, the README files, the changelog or the manifests against the new code;
+- re-read T4 to T10 against it, in particular the digest strings T6 replaces and the 3,500-character bound in AC-7, because the repo map adds its own lines to the digest, and the byte size of the notes skill that T7 edits;
+- give the evaluation's `base` variant the new `main` in place of `bdc858c` (T3's README, and the gate on T4), so the baseline measures the notes skill as it will be;
+- take the next version after the repo map's in T9 (1.4.3 unless the user says otherwise);
+- lint, and ask the user to approve the revision.
 
 ## Related
 - [ship-handoff-design](../decisions/ship-handoff-design.md) — the decisions behind this plan and what was rejected
