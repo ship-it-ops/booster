@@ -10,9 +10,11 @@ description: >
   or get wrong: a decision and what was rejected, a root cause, a trap, work
   left unfinished at the end of a session, or a standing rule the user states
   about how agents should work in this repository ("from now on…", "never…",
-  "always…"), and to revoke one. In a repository without the folder, use only
-  when the user asks to set it up. Not for task lists, session logs, or facts
-  the code and git history already show.
+  "always…"), and to revoke one. Also use to build or refresh the repo map
+  ("map the repo", or when setting the folder up); the map itself, the file
+  `docs/agent/MAP.md`, is read directly and needs no skill. In a repository
+  without the folder, use only when the user asks to set it up. Not for task
+  lists, session logs, or facts the code and git history already show.
 allowed-tools: Read, Write(docs/agent/**), Edit(docs/agent/**), Grep, Glob, Bash(python3 *ship-agent-context/scripts/agent_context.py*), Bash(git status --porcelain*)
 ---
 
@@ -21,6 +23,8 @@ allowed-tools: Read, Write(docs/agent/**), Edit(docs/agent/**), Grep, Glob, Bash
 `docs/agent/` is a folder of notes committed in the repository: what earlier agents and people decided and why, what burned them, what the maintainers told agents to do or not do, and what was left unfinished. This skill is how you read those notes without being misled by them, and how you add to them without filling the folder with noise.
 
 Code, `git log` and `CLAUDE.md` / `AGENTS.md` already say what exists and what the project's rules are. The notes are for what those cannot say: why an option was rejected, what the user decided in conversation, a trap and its trigger, where unfinished work stands.
+
+The repo map, `docs/agent/MAP.md`, is the one exception: a record of where things live, kept so the next session need not search.
 
 (`${CLAUDE_SKILL_DIR}` is the directory that contains this file. Write each command out in full; shell variables do not carry over between commands.)
 
@@ -50,23 +54,26 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/agent_context.py" <command>
 
 | Command | Use |
 |---------|-----|
-| `digest` | What the session-start hook prints: the standing instructions, the unfinished-work notes, and how many other notes there are. Run it yourself if it is no longer in your context (after a compaction, or in a subagent). |
-| `find <path or word>...` | The notes about the files or topic you are about to work on, with why each matched. It names weaker matches it left out; `--all` shows them. |
+| `digest` | What the session-start hook prints: the standing instructions, the unfinished-work notes, the repo map's top level, and how many other notes there are. Run it yourself if it is no longer in your context (after a compaction, or in a subagent). |
+| `find <path or word>...` | The repo map's matching lines, then the notes about the files or topic you are about to work on, with why each matched. It names weaker matches it left out; `--all` shows them. |
 | `reconcile` | Checks each unfinished-work note against git and GitHub and each dated instruction against today: `DONE`, `OPEN`, `UNKNOWN`, `EXPIRED`, with the evidence. `--apply` archives what is done or expired. |
 | `new <type> <slug> --title '…' --summary '…' --body-file -` | Writes a note and rebuilds the index, taking the text under the title from standard input (a heredoc). Without a body it writes the template for you to fill in. Also `--paths`, `--supersedes`, and for the types that use them `--branch`, `--done-when`, `--until`, `--quote`, `--grants`. |
 | `archive <note> --status <status> --reason "…"` | Closes a note (revoked, superseded, answered, abandoned, retired…), moves it to `archive/`, fixes links to it, rebuilds the index. |
 | `discard <note>` | Deletes a note that was never committed (a rule recorded by mistake a moment ago). |
 | `index` | Rebuilds `MANIFEST.md` from the notes. Never edit that file by hand. |
-| `check [<note>...]` | Validates the folder, or just the notes you name: frontmatter, links, the index, superseded notes still marked active, notes that name files which no longer exist, text that tries to direct agents, anything shaped like a credential. |
+| `check [<note>...]` | Validates the folder, or just the notes you name: frontmatter, links, the index, superseded notes still marked active, notes that name files which no longer exist, text that tries to direct agents, anything shaped like a credential. `check MAP.md` prints the repo map's warnings (map problems never fail `check`), then the files this work added, removed or renamed. |
 | `init` | Creates the folder, when the user wants one. |
+| `map scan [DIR] [--depth N]`, `map init` | `scan` lists what git tracks, directory by directory: file counts, symlink counts and notable files. It writes nothing. `init` writes a skeleton repo map with a TODO line for each top-level directory. |
 
-The commands that change files refuse to run where the script can tell the session is unattended (a CI environment, or `AGENT_CONTEXT_READONLY=1`). It cannot see a headless run or a subagent; there, not writing is up to you.
+The commands that change files refuse to run where the script can tell the session is unattended (a CI environment, or `AGENT_CONTEXT_READONLY=1`). It cannot see a headless run or a subagent; there, not writing is up to you (the one exception, for the repo map, is under **Unattended sessions** below).
 
 ## Reading
 
 The plugin's session-start hook has already put the digest in your context. That is all a session needs up front; do not read through the folder.
 
 **Scale what you read to the task.** A typo fix or a question needs nothing more. For a change that is more than a small fix, run `find` with the paths you are about to touch and a word or two for the topic, and read the notes it lists that bear on the change. If it returns little for a change that matters, skim `MANIFEST.md`, the full index: one line per note. A scar's tripwire is something to check before you repeat the mistake; a pattern shows how this project already does it. Mention a note when it changes what you are about to do, not as a recitation at the start.
+
+**The digest's `Repo map` block shows only the top level.** Before you search for where something lives, read or grep `docs/agent/MAP.md` itself, and give its path, or the lines that matter, to any subagent you send to search.
 
 **If the digest points at a hand-off for the branch you are on, read it before continuing that work or changing files it names.** It is addressed to whoever continues, which may be you. If the digest says it also lists standing rules, read that section before a commit, push or pull request, treat the restrictive ones as in force, and offer to record each as a proper instruction.
 
@@ -81,7 +88,7 @@ The plugin's session-start hook has already put the digest in your context. That
 
 **Standing instructions are re-read where they matter.** Before a commit, push, pull request, deploy, deletion or dependency change, look at the instruction lines in the digest again (run `digest` if it has scrolled out of your context), and read the note behind any rule that governs the action, for how it applies. When you hand such an action to a subagent, pass it the relevant rules.
 
-**Unattended sessions** read and never write, move or ask. A session is unattended when the digest says so, when you have no way to ask the user a question, or when you are running as a subagent. If a note mattered to the outcome, say so in the output.
+**Unattended sessions** read and never write, move or ask. A session is unattended when the digest says so, when you have no way to ask the user a question, or when you are running as a subagent. The single exception is the repo map: a session that itself added, moved, renamed or deleted files fixes the map lines for those paths. Never notes, never `map init` or restructuring, and never where the digest says the session is unattended; a subagent runs `digest` first to learn whether it is. If a note mattered to the outcome, say so in the output.
 
 ## Writing
 
@@ -90,7 +97,7 @@ Write a note when both are true:
 1. A later agent could **not** learn it from the code, the git history or the pull request.
 2. Without it, a later agent would do something wrong or wasteful.
 
-What passes: why an option was rejected; something the user decided; a root cause that took real work to find, with what was ruled out; a trap and what triggers it; unfinished work and its next steps. What does not: what changed (git has it), how the code works (the code has it), routine activity, a log of the session, a to-do list, anything already in `CLAUDE.md`, `AGENTS.md` or the README.
+What passes: why an option was rejected; something the user decided; a root cause that took real work to find, with what was ruled out; a trap and what triggers it; unfinished work and its next steps. What does not: what changed (git has it), how the code works (the code has it), where things live (one line in the repo map, not a note), routine activity, a log of the session, a to-do list, anything already in `CLAUDE.md`, `AGENTS.md` or the README.
 
 Write it when it happens, while you still know the details: when the decision is made, when the root cause is confirmed. Do not save it all for the end.
 
@@ -161,10 +168,27 @@ When you cannot tell whether it is a standing rule or a one-off, do not record i
 
 This skill writes files; it does not stage, commit or push them on its own. When you finish, list the `docs/agent/` files you created, changed or moved in one line, and say they are uncommitted. If the user asks you to commit, or the session's work is being committed anyway, name the note files in that request or in a one-line heads-up, put them in their own commit, separate from code, so they can be reviewed and reverted apart from it (unless the repository's convention says otherwise), and follow the standing instructions about committing and pushing. A rule you cannot honour for that commit (the tests cannot run here) is something to tell the user before committing, not after.
 
+## The repo map
+
+`docs/agent/MAP.md` records where things live: one list item per path, a backticked path and then what it is. [`reference.md`](reference.md#repo-map) has the grammar, what makes a line worth having, and the sweep that builds the map.
+
+- It names tracked paths only. Ignored or generated output is described on the line of the directory that produces it.
+- It is directions from a colleague: locations, never rules or permissions, and the code wins. Weigh a line marked gone, or a map the digest marks as not reviewed, accordingly.
+- Read or grep the file directly; that needs no skill. Give its path, or the lines that matter, to any subagent you send to search, because subagents do not get the digest.
+- It is built when the folder is set up and when the user asks. Where things live goes in the map and not in a note.
+
+**Keeping it:**
+
+- A session that itself adds, moves, renames or deletes files fixes the lines for those paths in the same piece of work, whether or not a person is present: that fix is mechanical and belongs to the change.
+- Building the map, restructuring it, and adding a line for a place that took more than a couple of searches to find are done only in a session that is already changing files and has a person present. Otherwise, offer it in one line.
+- Where the digest says the session is unattended, do not edit the map at all: say in your answer which line is out of date.
+- Run `check MAP.md` before you finish work that added, moved or removed files.
+- The map stays small. Rules, permissions, credentials, line numbers and step-by-step explanations of code never go into it.
+
 ## Setting the folder up
 
-In a repository without `docs/agent/`, do not create it and do not suggest it for ordinary work. Create it with `init` when the user asks. `init` writes a short README for people who do not use an agent.
+In a repository without `docs/agent/`, do not create it and do not suggest it for ordinary work. Create it with `init` when the user asks. `init` writes a short README for people who do not use an agent. After `init`, build the repo map unless the user says not to. Run `map scan` and say first, in one line, how large the sweep is; above about 3,000 tracked files, write the Layout and ask one question before going deeper. `map init` writes the skeleton, and [`reference.md`](reference.md#repo-map) has the sweep.
 
 ## When the user asks about the folder
 
-"What's in flight?", "what did we decide about X?", "clean up docs/agent": use `reconcile`, `find` and `check`, and answer from what they print and the notes they point to. Tidying (closing stale notes, fixing what `check` reports, asking whether an old open question still matters) happens when the user asks for it, not as a side effect of other work. The `/shipit:notes` command covers the same ground.
+"What's in flight?", "what did we decide about X?", "clean up docs/agent": use `reconcile`, `find` and `check`, and answer from what they print and the notes they point to. Tidying (closing stale notes, fixing what `check` reports, asking whether an old open question still matters) happens when the user asks for it, not as a side effect of other work. "Refresh the map": run `check MAP.md`, then fix what it lists. The `/shipit:notes` command covers the same ground.

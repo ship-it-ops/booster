@@ -1,6 +1,6 @@
 # ship-agent-context reference
 
-The shape of each kind of note, and what makes one worth reading. Consult it when you write a kind of note you have not written before. [`SKILL.md`](SKILL.md) has the rules for when to write and how far to trust what is already there.
+The shape of each kind of note, and what makes one worth reading. Consult it when you write a kind of note you have not written before. It also has the repo map's grammar and how to build one. [`SKILL.md`](SKILL.md) has the rules for when to write and how far to trust what is already there.
 
 ## Every note
 
@@ -91,6 +91,63 @@ Something blocking that this session could not settle: what is known, what was t
 
 Written by `ship-better-plans` in its own format when that skill is installed; this skill only indexes it. Without that skill, save a plan only when the user asks: goal, approach, status, and a line saying it is a free-form plan, not one an executor can run.
 
+## Repo map
+
+`docs/agent/MAP.md` says where things live, one line per path. Agents and people write it by hand, and `check MAP.md` compares every line with what git tracks. [`SKILL.md`](SKILL.md) has the rules for how far to trust it and for keeping it up to date.
+
+### The grammar
+
+- Every list item is a claim: a backticked path, then ` — ` (or ` - `, or `: `), then what the path is. Paths are relative to the repository root, and a directory ends in `/`.
+- `path#symbol` also names a function, class or constant in that file, and `check` warns when the file no longer has that word. Never write a line number: it goes stale, and `check` warns about it.
+- A `*` in a path matches within one directory level, as in `src/*/index.ts`.
+- `## Layout` holds one line for each top-level directory. Any other `## ` heading names a directory, as in `## src/`, and starts the section for that area. A section accounts for each directory directly below its area: `check` warns about one that no line describes.
+- Name tracked paths only. Ignored or generated output has no line of its own: describe it on the line of the directory that produces it. A path reached through a symlink is reported: name the path the link points to.
+- A list item that does not start with a backticked path is reported. Other prose is not read as a claim, and HTML comments and fenced code blocks are skipped.
+
+```markdown
+## Layout
+
+- `src/` — the CLI and the export command
+- `legacy/` — the old PHP exporter, kept until finance signs off
+
+## src/
+
+- `src/cli/flags.ts#exportFlags` — every flag is declared here; add new ones to this list
+- `src/export/` — the export command: `run.ts` drives it, `upload.ts` sends the file
+```
+
+### What makes a line worth having
+
+A line earns its place when it saves a search or prevents a wrong guess. A line that only repeats the path's name does neither.
+
+- **The purpose, in a clause**: what the path is for, not a list of what is in it.
+- **Where a common change goes**: "every flag is declared here; add new ones to this list".
+- **Relations a tree cannot show**: which files are generated and from what, where a symlink points, which copy is the source of truth, which files change together.
+
+Keep the map small: `check` warns when a section passes 20 list items, and the digest does not read a file larger than 32 KB. Rules, permissions, credentials and step-by-step explanations of code do not belong in it.
+
+### The Layout budget
+
+The session-start digest prints the Layout lines whose paths git confirms, in the order they are written, for as long as its `Repo map` block fits in 900 characters. Then it says how many more the file holds. That is room for about seven lines when every description is full length, and about twice that when they are short. So keep each Layout description within 55 characters (the digest cuts a longer one, and `check` warns), and put the most used directories first. `check` also says how many Layout lines do not fit. Depth goes in the area sections, which the digest does not print: agents read those from the file.
+
+### The sweep
+
+How the map is built.
+
+1. Run `map scan`. Its first line counts the tracked files, the top-level directories and the symlinks. Say in one line how large the sweep is before you start. `map scan DIR` and `--depth N` look closer at one area.
+2. Where there is no map, run `map init`: it writes the skeleton, with a `TODO` line for each top-level directory.
+3. Give every top-level directory a Layout line.
+4. Add a section for an area with its own structure.
+5. Up to about 300 tracked files, read the repository yourself. Above that, send one read-only subagent per area, all in a single message. Give each the grammar above, and ask for its section in at most 12 lines, with every symbol checked in the file.
+6. Above about 3,000 tracked files, write the Layout and ask one question before going deeper, such as which areas are worth a section.
+7. Run `check MAP.md` and fix what it lists. Then report what was covered, what was left out, and that the file is uncommitted.
+
+### Merges and CI
+
+The map is plain text with one claim per line, and nothing in it is generated. Two branches that each add or fix a line merge as any text does; when the same line conflicts, keep the one that matches the code. There is nothing to regenerate afterwards.
+
+In CI, as everywhere, map problems are warnings: `check` prints them and they do not change its exit code. A credential is the exception, in the map as in any file in the folder.
+
 ## The index and merges
 
 `MANIFEST.md` is generated: one line per note, grouped by type, sorted by name, with nothing that changes unless a note does. Two branches that each add a note produce two different lines, and if they still conflict, the resolution is to run `index` again. A team that sees such conflicts often can add `docs/agent/MANIFEST.md merge=union` to `.gitattributes` and run `index` after merging.
@@ -110,4 +167,4 @@ Nothing needs converting by hand. Notes without a `summary` show their title in 
 
 In CI the script reads and never writes. For other unattended runners, set `AGENT_CONTEXT_READONLY=1`.
 
-It exits non-zero on a broken index, a note without frontmatter or title, a superseded note still marked active, or anything shaped like a common credential (a net for accidents, not a guarantee). It warns, without failing, about notes that name files which no longer exist, leftover template text, standing rules written into a hand-off, and text that tries to direct agents.
+It exits non-zero on a broken index, a note without frontmatter or title, a superseded note still marked active, or anything shaped like a common credential (a net for accidents, not a guarantee). It warns, without failing, about notes that name files which no longer exist, leftover template text, standing rules written into a hand-off, text that tries to direct agents, and anything wrong with the repo map.
