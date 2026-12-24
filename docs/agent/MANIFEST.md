@@ -10,6 +10,7 @@
 
 ## Plans
 
+- [repo-map-for-agent-context](plans/repo-map-for-agent-context.md) — Add a repo map (docs/agent/MAP.md) to ship-agent-context: agents write one line per path, the script checks every line against git, the session-start digest prints the top level within 900 characters, and map problems a… *(approved, completed)*
 - [ship-better-plans-design](plans/ship-better-plans-design.md) — SHIPPED (commit 47be8cc): audited plan-producing skill + plugin *(completed)*
 - [ship-better-plans-summary-line](plans/ship-better-plans-summary-line.md) — Add a summary: frontmatter line to ship-better-plans' four note templates and three example plans, tell the planner to fill it, and make lint_plan.py warn when a plan has none *(approved, completed)*
 - [ship-execute-design](plans/ship-execute-design.md) — SHIPPED (commit 0eeeba8): DAG-aware execution engine + plugin *(completed)*
@@ -29,6 +30,7 @@
 - [pr-review-installs-plugin-from-pr-head](decisions/pr-review-installs-plugin-from-pr-head.md) — Dogfood workflow uses local checkout, not main URL
 - [pr-review-table-driven-summary-format](decisions/pr-review-table-driven-summary-format.md) — Summary body adopts tables and LGTM-style verdict labels
 - [relaxed-approve-decision-matrix](decisions/relaxed-approve-decision-matrix.md) — APPROVE allowed with suggestions and pending CI caveats
+- [repo-map-in-agent-context](decisions/repo-map-in-agent-context.md) — Where things live goes in MAP.md beside the index: one line per path, written by agents, checked against git; problems are warnings, nothing is stamped, and a session that moves files fixes those lines
 - [ship-agent-context-refresh](decisions/ship-agent-context-refresh.md) — ship-agent-context 1.2.1 rewrite: digest hook, notes as a colleague's notes, script-checked hand-offs, generated index (C1-C12)
 - [ship-better-plans-architecture](decisions/ship-better-plans-architecture.md) — Parallel skill, Workflow audit, plan-mode + opt-in control flow (D1-D7)
 - [ship-better-plans-v2-refresh](decisions/ship-better-plans-v2-refresh.md) — Rewrite released as 1.0.1 (drafted as 2.0): cards, linter, grounded review; revises D6/Q3
@@ -53,6 +55,7 @@
 
 - [live-tests-through-installed-plugins](investigations/live-tests-through-installed-plugins.md) — What ran live after the refresh: hooks, pre-approved commands, a trigger survey, and the planner and executor end to end on a real change; four defects found and fixed, what is still untested
 - [obsidian-knowledge-graph-refresh-audit](investigations/obsidian-knowledge-graph-refresh-audit.md) — obsidian-knowledge-graph audit: six reviewers, three judged scenarios in a sandboxed vault, a no-skill control, three rounds and a final run
+- [repo-map-evaluation](investigations/repo-map-evaluation.md) — lookup target met: mean turns and tokens lower with the map on 3 of 4 questions, higher on 1, all 16 answers correct; the map line was fixed in 2 of 2 upkeep runs, which had no control
 - [ship-agent-context-refresh-audit](investigations/ship-agent-context-refresh-audit.md) — ship-agent-context audit: six reviewers, three judged scenarios (pick-up, capture, no folder), three rounds
 - [ship-better-plans-design-audit](investigations/ship-better-plans-design-audit.md) — Audit found plan unbuildable as written; layout+control-flow fixes
 - [ship-better-plans-refresh-audit](investigations/ship-better-plans-refresh-audit.md) — Six-persona audit plus before/after evaluation of ship-better-plans
@@ -78,8 +81,10 @@
 - [isolated-worktrees-cut-from-default-branch-tip](scars/isolated-worktrees-cut-from-default-branch-tip.md) — A worktree subagent (Workflow or Agent tool) starts at the tip of the branch origin/HEAD points at, or at HEAD with no remote; move its throwaway branch to the commit you need or the task cannot start
 - [marketplace-local-path-needs-leading-slash](scars/marketplace-local-path-needs-leading-slash.md) — `plugin_marketplaces: '.'` rejected; needs `./` prefix
 - [marketplace-pluginroot-silently-ignored](scars/marketplace-pluginroot-silently-ignored.md) — Claude Code installer ignores marketplace pluginRoot field
+- [notes-that-quote-what-the-folder-check-rejects](scars/notes-that-quote-what-the-folder-check-rejects.md) — If a note or plan under docs/agent/ is about to quote a string the notes script rejects (a key shape, a sentence its steering patterns match), stop and name the string by the test that holds it
 - [oauth-token-whitespace-silent-fail](scars/oauth-token-whitespace-silent-fail.md) — Whitespace in OAuth secret kills run silently
 - [plugin-command-named-like-its-skill-shadows-it](scars/plugin-command-named-like-its-skill-shadows-it.md) — A command named like the plugin's skill takes the skill's slash slot; the Skill tool then says 'already loaded' and the skill text never arrives
 - [plugin-manifest-rejects-skills-field](scars/plugin-manifest-rejects-skills-field.md) — plugin.json skills field rejected by installer schema
 - [plugin-without-commands-runs-silently](scars/plugin-without-commands-runs-silently.md) — Skill-only plugin runs 5 min posting nothing
 - [tool-policy-guard-bypassable-by-omission](scars/tool-policy-guard-bypassable-by-omission.md) — Policy check that skips on missing field is bypassable
+- [two-sessions-in-one-working-tree](scars/two-sessions-in-one-working-tree.md) — If you are about to save notes or start a build in this checkout, first check the current branch, git status and .git/ship-execute/ for another session; two builds cannot share one working tree
