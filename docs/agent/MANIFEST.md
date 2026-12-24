@@ -10,7 +10,7 @@
 
 ## Plans
 
-- [repo-map-for-agent-context](plans/repo-map-for-agent-context.md) — Add a repo map (docs/agent/MAP.md) to ship-agent-context: agents write one line per path, the script checks every line against git, the session-start digest prints the top level within 900 characters, and map problems a… *(approved)*
+- [repo-map-for-agent-context](plans/repo-map-for-agent-context.md) — Add a repo map (docs/agent/MAP.md) to ship-agent-context: agents write one line per path, the script checks every line against git, the session-start digest prints the top level within 900 characters, and map problems a… *(approved, completed)*
 - [ship-better-plans-design](plans/ship-better-plans-design.md) — SHIPPED (commit 47be8cc): audited plan-producing skill + plugin *(completed)*
 - [ship-better-plans-summary-line](plans/ship-better-plans-summary-line.md) — Add a summary: frontmatter line to ship-better-plans' four note templates and three example plans, tell the planner to fill it, and make lint_plan.py warn when a plan has none *(approved, completed)*
 - [ship-execute-design](plans/ship-execute-design.md) — SHIPPED (commit 0eeeba8): DAG-aware execution engine + plugin *(completed)*
@@ -81,8 +81,10 @@
 - [isolated-worktrees-cut-from-default-branch-tip](scars/isolated-worktrees-cut-from-default-branch-tip.md) — A worktree subagent (Workflow or Agent tool) starts at the tip of the branch origin/HEAD points at, or at HEAD with no remote; move its throwaway branch to the commit you need or the task cannot start
 - [marketplace-local-path-needs-leading-slash](scars/marketplace-local-path-needs-leading-slash.md) — `plugin_marketplaces: '.'` rejected; needs `./` prefix
 - [marketplace-pluginroot-silently-ignored](scars/marketplace-pluginroot-silently-ignored.md) — Claude Code installer ignores marketplace pluginRoot field
+- [notes-that-quote-what-the-folder-check-rejects](scars/notes-that-quote-what-the-folder-check-rejects.md) — If a note or plan under docs/agent/ is about to quote a string the notes script rejects (a key shape, a sentence its steering patterns match), stop and name the string by the test that holds it
 - [oauth-token-whitespace-silent-fail](scars/oauth-token-whitespace-silent-fail.md) — Whitespace in OAuth secret kills run silently
 - [plugin-command-named-like-its-skill-shadows-it](scars/plugin-command-named-like-its-skill-shadows-it.md) — A command named like the plugin's skill takes the skill's slash slot; the Skill tool then says 'already loaded' and the skill text never arrives
 - [plugin-manifest-rejects-skills-field](scars/plugin-manifest-rejects-skills-field.md) — plugin.json skills field rejected by installer schema
 - [plugin-without-commands-runs-silently](scars/plugin-without-commands-runs-silently.md) — Skill-only plugin runs 5 min posting nothing
 - [tool-policy-guard-bypassable-by-omission](scars/tool-policy-guard-bypassable-by-omission.md) — Policy check that skips on missing field is bypassable
+- [two-sessions-in-one-working-tree](scars/two-sessions-in-one-working-tree.md) — If you are about to save notes or start a build in this checkout, first check the current branch, git status and .git/ship-execute/ for another session; two builds cannot share one working tree

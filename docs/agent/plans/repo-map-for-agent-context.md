@@ -1,6 +1,6 @@
 ---
 type: plan
-status: active
+status: completed
 approval: approved
 created: 2026-12-21
 updated: 2026-12-24
@@ -430,6 +430,47 @@ No further run was started: the full depth allows one recheck. The fixes made fo
 **Not covered:** no reviewer ran T10's commands; the sparse-checkout and submodule rules of FR-2 and FR-3 are specified but not tested; the patterns that filter map text are a net, not a guarantee; and nobody compared this plan with the hand-off draft line by line beyond the files both change.
 
 ## Status
+
+**Built on 2026-12-24: all ten tasks done and verified. Still to be shown, by CI once the branch is pushed: the `Validate` workflow on a pull request. Nothing here was pushed.**
+
+Branch `ship/repo-map-for-agent-context`, cut from `plan/repo-map-for-agent-context` at `2dbc6f2`. First task commit `3d80408`; last commit before this record `30a9f19`.
+
+Tasks, each with the commit whose check was run on the branch:
+
+- T1 done (`3d80408`), T2 done (`a03c110`), T3 done (`3c397df`), T4 done (`1340234`), T5 done (`5e78f79`), T6 done (`1f565e4`): the script and its tests.
+- T7 done (`81cc738`): the skill text. T8 done (`eb43656`): release notes and version 1.4.2. T9 done (`fe92630`): this repository's map, 45 paths, 6,816 bytes.
+- T10 done (`0931f76`), after the user passed its gate: the measurement.
+
+Checks on the last code commit (`609f91b`): 101 tests pass on Python 3.14 and on 3.9 (71 before this work); `check` reports 63 notes, 0 errors, 0 warnings; both validators and markdownlint pass; without a map, `digest`, `check` and `find` print exactly what the script at `bdc858c` prints. Every task's Verify was run again on the final commit.
+
+Success criteria, all shown here: SC-1 by `map scan`, `map init` and T9's sweep; SC-2 by the digest printing this repository's eight Layout lines, by `find`, and by the measurement's verdict; SC-3 by `check MAP.md`, the header `map init` writes and the skill text; SC-4 by a block of 818 characters here and the budget tests; SC-5 by the unchanged output without a map and version 1.4.2; SC-6 by `check MAP.md` with 45 paths and no warning; SC-7 by the measurement.
+
+The measurement (see `docs/agent/investigations/repo-map-evaluation.md`): lookup target met. With the map, turns and tokens were lower on three of the four questions and higher on one, and all 16 answers were correct; across the eight runs of each condition the means were 3.5 turns and about 20,000 tokens with the map against 5.25 turns and about 28,800 without. The map line was fixed in both upkeep runs, but found by a search for the old name, so the fix cannot be credited to the map's rule. Spend: 1.47 dollars.
+
+Review of the whole change: three independent reviewers, one each for code quality, tests and security, each with the matching `ship-` skill loaded. Two findings blocked. A single map line with thousands of path segments made the script build every prefix of the path, hundreds of megabytes at session start; and five behaviours the plan names had no test. Both were fixed, with four smaller fixes, in six commits (`5a6abdb`, `1a76add`, `5233040`, `0a602fc`, `810be20`, `609f91b`), and the fixes were reviewed once more: nothing blocking.
+
+Corrections to this plan that the run revealed (commit `30a9f19`):
+
+- The overflow line in FR-7 told the reader to raise `--depth`; it now says to lower it.
+- The convention on the tests' three sample strings forbade writing them anywhere, which pushed two task agents into reading them out of another test's code constants. The rule was only ever about files under `docs/agent/`; the strings are now plain literals on the `Map` test class.
+- Limits on a path's and a heading's length and depth were added to FR-2 and FR-6, and the rule that `find` shows nothing the digest refuses was added to FR-10. The eight tests added are named in AC-17.
+- F-1 to F-35 cite line numbers as they were at `bdc858c`. The files have changed, so the linter's warnings about three of those lines are expected.
+
+Deviations from the cards, all inside the cards' files: `git_tree` is called once before the map is parsed, so the fallback lines can carry the branch mark; `map_digest`'s header and row were pulled into helpers that `check` shares; `Root files: (none)` for an empty list; a rename row in the moved list sorts by its new path.
+
+Open, not blocking, for the user to decide:
+
+- A real tracked path deeper than 32 segments or longer than 512 characters is now reported as not a repository path, and counted as gone.
+- The patterns that catch text addressed to agents expect single spaces, so two spaces or a tab inside such a phrase gets past them in the digest, `find` and `check`. This predates the map and applies to notes as well.
+- `find` judges a claim's text and its symbol for steering separately, so a sentence split across the two is still printed.
+- `check` reads a file for a `#symbol` even when that tracked file has been swapped, unstaged, for a link or a pipe; a pipe makes `check` hang.
+- The moved list in `check MAP.md` prints names with non-ASCII characters in git's quoted form, and lists an agent tool's untracked worktree folder.
+- `map init`, like `init`, writes through a `docs/agent` folder that is itself a committed link; `map scan` prints a directory name holding a newline as it is.
+- Two behaviours have no test: a section heading inside a submodule, and the steering filter in `find` running before its six-row cut.
+- The 3,000-file threshold is stated in both `SKILL.md` and `reference.md`; and the map header's sentence about adding a line is looser than the skill's rule, which also wants a person present.
+- Seen in T10's headless runs: a chained shell command ran although only `git mv` and the `check` command were on the allowed list. That is the CLI's behaviour, not this skill's.
+
+Earlier entries follow.
 
 Approved by the user on 2026-12-23, after the full review and its recheck, with three decisions: this plan is built before the hand-off skill plan; the release is `shipit` 1.4.2; and a session that itself moves files may fix those map lines with nobody present. The user chose to build now.
 
