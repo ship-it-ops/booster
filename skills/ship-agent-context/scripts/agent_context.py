@@ -1291,12 +1291,17 @@ def map_warnings(root):
     for s in parsed["sections"]:
         if not s["area"]:
             continue
-        parts = s["area"][:-1].split("/")
-        # git does not list what is inside a submodule, so a section for one, or for a directory in one, stands.
-        if s["area"][:-1] not in tree["dirs"] and not any("/".join(parts[:i]) in tree["modules"] for i in range(1, len(parts) + 1)):
-            whole.append("the section `%s` is not a directory in the repository." % s["area"])
+        # A heading is held to the limits of a claim's path, and for the same reason: past them it is not looked up,
+        # and none of its leading directories is built.
+        there = len(s["name"]) <= MAP_PATH_CHARS and s["area"].count("/") <= MAP_PATH_SEGMENTS
+        if there:
+            parts = s["area"][:-1].split("/")
+            # git does not list what is inside a submodule, so a section for one, or for a directory in one, stands.
+            there = s["area"][:-1] in tree["dirs"] or any("/".join(parts[:i]) in tree["modules"] for i in range(1, len(parts) + 1))
+        if not there:
+            whole.append("the section `%s` is not a directory in the repository." % one_line(s["area"], 200))
     whole += ["the section `%s` has more than %d list items; split it, or drop what the code shows at a glance."
-              % (s["name"], MAP_SECTION_ITEMS) for s in parsed["sections"] if len(s["items"]) > MAP_SECTION_ITEMS]
+              % (one_line(s["name"], 200), MAP_SECTION_ITEMS) for s in parsed["sections"] if len(s["items"]) > MAP_SECTION_ITEMS]
     # The digest's block at its longest: the attended header and the longer of the two marks about the default branch.
     left = map_fit(map_head(True), rows, [MAP_UNCOMPARED])[1]
     if left:

@@ -1648,6 +1648,55 @@ class Map(Base):
         self.assertEqual(found("src/cli/main.ts"), shown[:2] + main)
         self.assertEqual(found("src/cli/flags.ts"), shown + flags)
 
+    def test_a_huge_heading_is_refused_before_any_work(self):
+        class Counted(set):
+            """A set that counts how often it is asked whether it holds something."""
+            asked = 0
+
+            def __contains__(self, member):
+                Counted.asked += 1
+                return set.__contains__(self, member)
+
+        tree = agent_context.git_tree(self.repo)
+        tree["dirs"], tree["modules"] = Counted(tree["dirs"]), Counted(tree["modules"])
+
+        def section(heading):
+            """For a map that is this one heading: how often `check` asks what git tracks, and what it says of the section."""
+            self.write("MAP.md", "## %s\n" % heading)
+            Counted.asked = 0
+            with mock.patch.object(agent_context, "git_tree", return_value=tree):
+                said = agent_context.map_warnings(self.repo)[0]
+            return Counted.asked, [line for line in said if "the section" in line]
+
+        def stranger(name):
+            return ["docs/agent/MAP.md: the section `%s` is not a directory in the repository." % name]
+
+        # A heading of an ordinary length is looked up, whether or not it is a directory.
+        asked, said = section("src/cli")
+        self.assertGreater(asked, 0)
+        self.assertEqual(said, [])
+        asked, said = section("Conventions")
+        self.assertGreater(asked, 0)
+        self.assertEqual(said, stranger("Conventions/"))
+        # About 30 KB of heading, 15,000 directories deep: nothing is asked about any of them, and 200 characters are printed.
+        heading = "/".join(["a"] * 15000)
+        asked, said = section(heading)
+        self.assertEqual((asked, said), (0, stranger(heading[:199] + "…")))
+        self.assertLess(len(said[0]), 400)
+        # The limits are a claim's: 512 characters or 32 segments are looked up, and one more of either is not.
+        for looked_up, refused, printed in (("a" * 250 + "/" + "b" * 261, "a" * 250 + "/" + "b" * 262, "a" * 199 + "…"),
+                                            ("/".join(["a"] * 32) + "/", "/".join(["a"] * 33), "/".join(["a"] * 33) + "/")):
+            self.assertGreater(section(looked_up)[0], 0, looked_up)
+            self.assertEqual(section(refused), (0, stranger(printed)), refused)
+
+        # Nothing `check` prints of such a map is long, whatever else it has to say about the section.
+        self.ok("index")
+        self.write("MAP.md", "## %s\n\n%s" % (heading, "- `src/` — the command-line tool\n" * 21))
+        out = self.ok("check", "MAP.md")
+        for said in ("is not a directory in the repository.", "has more than 20 list items; split it, or drop what the code shows at a glance."):
+            self.assertIn("%sthe section `%s…` %s\n" % (self.WARNS, heading[:199], said), out)
+        self.assertLess(max(len(line) for line in out.splitlines()), 400)
+
 
 if __name__ == "__main__":
     unittest.main()
