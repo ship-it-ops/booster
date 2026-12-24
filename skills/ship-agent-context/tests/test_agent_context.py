@@ -1542,6 +1542,69 @@ class Map(Base):
         self.assertEqual(self.ok("find", "src/cli/flags.ts").splitlines()[:2],
                          ["On the map (docs/agent/MAP.md):", "  `src/cli/flags.ts#%s` — every flag" % cut])
 
+    def test_digest_does_not_look_for_symbols(self):
+        # A symbol is for `check` to verify. The digest prints a line whose symbol is gone, holds nothing against it,
+        # and opens no file the map names.
+        self.write("MAP.md", "\n".join([
+            "## Layout", "",
+            "- `src/cli/flags.ts#noSuchSymbol` — every flag",
+            "- `src/` — the command-line tool",
+            "- `tests/` — the suites",
+            "- `docs/` — notes",
+            "- `scripts/` — build helpers",
+            "- `legacy/` — the old exporter",
+            "", "## src/", "",
+            "- `src/cli/main.ts#noSuchSymbol` — the entry point", ""]))
+        with mock.patch("builtins.open", wraps=open) as opened:
+            lines, _ = agent_context.map_digest(self.repo, set())
+        self.assertEqual(lines[2:], [
+            "  src/cli/flags.ts — every flag",
+            "  src/ — the command-line tool",
+            "  tests/ — the suites",
+            "  docs/ — notes",
+            "  scripts/ — build helpers",
+            "  legacy/ — the old exporter",
+            self.MARK])  # and no line that says the map is out of date
+        here = [call.args[0] for call in opened.call_args_list if str(call.args[0]).startswith(self.repo)]
+        self.assertEqual(here, [self.path("MAP.md")])
+
+    def test_a_symbol_is_not_looked_for_through_a_symlink(self):
+        os.symlink(os.path.join("cli", "flags.ts"), os.path.join(self.repo, "src", "latest.ts"))
+        self.git("add", "src/latest.ts")
+        tree = agent_context.git_tree(self.repo)
+        self.assertEqual(tree["links"], {"src/latest.ts"})
+        # The file the link points to does not have the symbol, and the link is not followed to find that out.
+        self.assertEqual(self.state("src/cli/flags.ts#noSuchSymbol", tree), ("symbol-missing", None))
+        self.assertEqual(self.state("src/latest.ts#noSuchSymbol", tree), ("ok", None))
+
+    def test_a_path_a_sparse_checkout_leaves_out_is_not_missing(self):
+        self.assertFalse(agent_context.git_tree(self.repo)["sparse"])
+        marked = self.git("update-index", "--skip-worktree", "src/export/upload.ts")
+        self.assertEqual(marked.returncode, 0, marked.stderr)
+        os.remove(os.path.join(self.repo, "src", "export", "upload.ts"))
+        tree = agent_context.git_tree(self.repo)
+        self.assertTrue(tree["sparse"])
+        # With one entry marked skip-worktree, a file's absence from the working tree says nothing.
+        self.assertEqual(self.state("src/export/upload.ts", tree), ("ok", None))
+        self.assertEqual(self.state("src/nope.ts", tree), ("gone", None))
+
+    def test_a_path_in_a_submodule_is_taken_as_there(self):
+        head = self.git("rev-parse", "HEAD").stdout.strip()
+        added = self.git("update-index", "--add", "--cacheinfo", "160000,%s,vendor/lib" % head)
+        self.assertEqual(added.returncode, 0, added.stderr)
+        tree = agent_context.git_tree(self.repo)
+        self.assertEqual(tree["modules"], {"vendor/lib"})
+        # git lists the submodule and nothing inside it, and nothing of it is in this working tree.
+        for claim in ("vendor/lib", "vendor/lib/", "vendor/lib/src/x.c", "vendor/lib/src/x.c#anything"):
+            self.assertEqual(self.state(claim, tree), ("ok", None), claim)
+        self.assertEqual(self.state("vendor/other/x.c", tree), ("gone", None))
+
+    def test_git_tree_is_none_when_git_fails(self):
+        self.assertIsNotNone(agent_context.git_tree(self.repo))
+        # The scratch directory the fixtures are built in is not a repository.
+        self.assertEqual(self.git("-C", self.tmp, "rev-parse", "--show-toplevel").returncode, 128)
+        self.assertIsNone(agent_context.git_tree(self.tmp))
+
 
 if __name__ == "__main__":
     unittest.main()
