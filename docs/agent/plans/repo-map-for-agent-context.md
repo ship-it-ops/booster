@@ -3,7 +3,7 @@ type: plan
 status: active
 approval: approved
 created: 2026-12-21
-updated: 2026-12-23
+updated: 2026-12-24
 summary: Add a repo map (docs/agent/MAP.md) to ship-agent-context: agents write one line per path, the script checks every line against git, the session-start digest prints the top level within 900 characters, and map problems are warnings
 author: claude-fable-5-2
 tags: [ship-agent-context, repo-map, digest, token-efficiency]
@@ -430,9 +430,7 @@ No further run was started: the full depth allows one recheck. The fixes made fo
 
 Approved by the user on 2026-12-23, after the full review and its recheck, with three decisions: this plan is built before the hand-off skill plan; the release is `shipit` 1.4.2; and a session that itself moves files may fix those map lines with nobody present. The user chose to build now.
 
-Not started. When this plan was saved, at about 11:03 on 2026-12-23, another session had just begun building the hand-off skill plan in the same working tree, on the branch `ship/ship-handoff-skill` (F-43). Two builds cannot share one working tree, so this plan and its decision note were committed on their own branch, `plan/repo-map-for-agent-context`, cut from `main` at `bdc858c`, and nothing else was done. Check both of these before acting, because they will have moved: whether that build is still running, and whether its branch has been merged.
-
-What the user needs to settle before this plan is built: whether "repo map first" still holds. If the hand-off work lands on `main` first, this plan is re-based as the Constraints say (the comparison commit in T2 and T6, the byte cap in AC-12, the version, and the facts) before anything is built. If the repo map goes first, build from this branch once the working tree is free.
+Build started on 2026-12-24, from `bdc858c`, as approved. The hand-off build that began in the same working tree on 2026-12-23 was stopped by its own session before any task ran, and that plan is paused until this one is on `main` (its branch `ship/ship-handoff-skill` records this). On 2026-12-24 the user said to let that build go through or to work in parallel; with it paused and the checkout free, this plan goes first. This plan and its decision note were first committed on the branch `plan/repo-map-for-agent-context`.
 
 Assumptions accepted at approval: A-1, A-2 and A-4. Still to be settled by the build: A-3 (T10's first run) and A-5 (T6's Verify).
 
