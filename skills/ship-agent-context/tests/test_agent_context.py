@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tracemalloc
 import unittest
 import warnings
 from unittest import mock
@@ -1497,6 +1498,49 @@ class Map(Base):
         os.rename(self.path("MAP.md"), elsewhere)
         os.symlink(elsewhere, self.path("MAP.md"))
         self.assertEqual(found("src/cli/flags.ts", "gone"), notes)
+
+    def test_a_huge_path_is_refused_before_any_work(self):
+        tree = agent_context.git_tree(self.repo)
+        self.assertEqual(self.state("/".join(["a"] * 5000), tree), ("bad-path", None))
+        self.assertEqual(self.state("a" * 600, tree), ("bad-path", None))
+        # The limits: a path of 512 characters or of 32 segments is still looked up, and one more of either is not.
+        self.assertEqual(self.state("a" * 250 + "/" + "b" * 261, tree), ("gone", None))
+        self.assertEqual(self.state("a" * 250 + "/" + "b" * 262, tree), ("bad-path", None))
+        self.assertEqual(self.state("/".join(["a"] * 32) + "/", tree), ("gone", None))
+        self.assertEqual(self.state("/".join(["a"] * 33), tree), ("bad-path", None))
+
+        # A map just under the size the digest reads that is one line, and that line all path.
+        path = "/".join(["a"] * ((agent_context.MAP_MAX_BYTES - 9) // 2))
+        self.write("MAP.md", "- `%s` - x\n" % path)
+        size = os.path.getsize(self.path("MAP.md"))
+        self.assertTrue(agent_context.MAP_MAX_BYTES - 4 < size <= agent_context.MAP_MAX_BYTES, size)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        lines, blatant = agent_context.map_digest(self.repo, set())
+        peak = tracemalloc.get_traced_memory()[1]
+        self.assertEqual(lines[0], "Repo map (docs/agent/MAP.md): where things live. Locations, not rules; the code wins where they differ.")
+        self.assertEqual(lines[2:], [
+            "  (its Layout section has nothing to show yet)",
+            '  (out of date: lines whose path is gone: 1; top-level directories not described: 5; "check MAP.md" lists them)',
+            self.MARK])
+        self.assertFalse(blatant)
+        # Every leading directory of that path, built and kept, is some 270 MB: the digest must not come near it.
+        self.assertLess(peak, 8 * 1024 * 1024)
+
+        # `check` and `find` print no more than 200 characters of it.
+        cut = path[:199] + "…"
+        self.ok("index")
+        out = self.ok("check", "MAP.md")
+        self.assertEqual(self.about_map(out)[0], self.WARNS + "line 1: `%s` is not a repository-relative path." % cut)
+        self.assertLess(max(len(line) for line in out.splitlines()), 400)
+        self.assertEqual(self.ok("find", "a").splitlines()[:2], ["On the map (docs/agent/MAP.md):", "  `%s` — x (path is gone)" % cut])
+        # A symbol is cut the same way.
+        self.write("MAP.md", "## Layout\n\n- `src/cli/flags.ts#%s` - every flag\n" % ("S" * 600))
+        cut = "S" * 199 + "…"
+        self.assertEqual(self.about_map(self.ok("check", "MAP.md"))[0],
+                         self.WARNS + "line 3: `src/cli/flags.ts#%s`: `%s` is not in that file any more." % (cut, cut))
+        self.assertEqual(self.ok("find", "src/cli/flags.ts").splitlines()[:2],
+                         ["On the map (docs/agent/MAP.md):", "  `src/cli/flags.ts#%s` — every flag" % cut])
 
 
 if __name__ == "__main__":

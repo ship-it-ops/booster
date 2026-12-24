@@ -66,6 +66,9 @@ LOOSE_SECRET = re.compile(r"(?i)\b(password|passwd|secret|token|api[_-]?key|auth
 MAP_NAME = "MAP.md"
 MAP_TODO = "TODO: what lives here"
 MAP_MAX_BYTES = 32 * 1024
+# A claim's path longer or deeper than this is not looked up: one line of the map could otherwise cost its length squared.
+MAP_PATH_CHARS = 512
+MAP_PATH_SEGMENTS = 32
 MAP_SECTION_ITEMS = 20
 MAP_LAYOUT_TEXT = 55
 MAP_DIGEST_CHARS = 900
@@ -1078,10 +1081,14 @@ def claim_state(item, tree, root, symbols=True):
     """(state, detail) for one claim: git decides what exists, the working tree only what is missing or not yet added.
     The state is ok, bad-path, through-link (detail: the link), no-match, missing, untracked, gone or symbol-missing."""
     path = item["path"]
-    if not path or path.startswith("/") or os.path.isabs(path) or "\\" in path or ".." in path.split("/"):
+    # Its length is judged before anything is made from it, and its depth before every leading directory is built.
+    if (not path or len(path) > MAP_PATH_CHARS or path.startswith("/") or os.path.isabs(path) or "\\" in path
+            or ".." in path.split("/")):
         return "bad-path", None
     bare = path[:-1] if path.endswith("/") else path
     parts = bare.split("/")
+    if len(parts) > MAP_PATH_SEGMENTS:
+        return "bad-path", None
     leads = ["/".join(parts[:i]) for i in range(1, len(parts))]
     for lead in leads:
         if lead in tree["links"]:
@@ -1261,7 +1268,9 @@ def map_warnings(root):
         state, detail = claim_state(item, tree, root, symbols=True)
         said = []
         if state != "ok":
-            said.append(MAP_PROBLEM[state] % {"path": item["path"], "symbol": item["symbol"], "detail": detail})
+            # A line of the map can be all path or all symbol: no more than 200 characters of either are printed.
+            said.append(MAP_PROBLEM[state] % {"path": one_line(item["path"], 200), "symbol": one_line(item["symbol"], 200),
+                                              "detail": detail})
         if MAP_LINE_NUMBER.search(item["path"]) or MAP_LINE_NUMBER.search(item["text"]):
             said.append("has a line number; they go stale. Name the function instead, as path#symbol.")
         if item["text"] == MAP_TODO:
@@ -1371,7 +1380,8 @@ def map_matches(root, terms):
         found = [item for item in items if any(matches(term, item) for term in wanted)][:MAP_FIND_ROWS]
         lines = ["On the map (docs/agent/%s):" % MAP_NAME] if found else []
         for item in found:
-            claim = item["path"] + ("#" + item["symbol"] if item["symbol"] else "")
+            # No more than 200 characters of a path or of a symbol, as in `check`.
+            claim = one_line(item["path"], 200) + ("#" + one_line(item["symbol"], 200) if item["symbol"] else "")
             gone = claim_state(item, tree, root, symbols=False)[0] in ("gone", "missing", "bad-path", "through-link", "no-match")
             # Square brackets from the map are printed round, as a note's are.
             lines.append("  `%s` — %s%s" % (round_brackets(claim), round_brackets(one_line(item["text"], MAP_FIND_TEXT)),
