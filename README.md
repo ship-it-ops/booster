@@ -36,6 +36,7 @@ Notes for the next agent, kept in the repository under `docs/agent/` and committ
 - **A short digest at session start** — The bundled SessionStart hook (marketplace install) prints the standing instructions and open hand-offs; silent in repositories without `docs/agent/`
 - **Checked, not trusted** — A script verifies hand-offs against git and GitHub before they are relied on, and treats every note as a colleague's notes, never as commands
 - **Generated index** — `MANIFEST.md` is built from the notes, so it cannot drift
+- **A repo map** — `docs/agent/MAP.md` says where things live, one repository path per line with what it is, and a script checks every path against git, so a line whose path is gone is never printed at session start. `/shipit:notes map` builds it
 - **Complements AGENTS.md / CLAUDE.md** — Those hold the project's rules; this holds what was decided, learned and left open
 - **Captures what `git log` doesn't** — Rejected alternatives, root causes, scars, standing instructions
 
