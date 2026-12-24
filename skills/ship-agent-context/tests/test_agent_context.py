@@ -1345,6 +1345,93 @@ class Map(Base):
         self.assertEqual(self.run_script("map", "init", cwd=bare).returncode, 2)
         self.assertFalse(os.path.exists(os.path.join(bare, "docs")))
 
+    def test_check_of_the_map_lists_what_this_work_moved(self):
+        def said(*names):
+            """What `check` of these names prints besides its warnings, its errors and its closing counts."""
+            return [line for line in self.ok("check", *names).splitlines()
+                    if not re.match(r"(warning|error): |Map: \d+ paths checked\.$|.* \d+ errors, \d+ warnings\.$", line)]
+
+        def create(*parts):
+            full = os.path.join(self.repo, *parts)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write("export {};\n")
+
+        self.ok("index")
+        self.write("MAP.md", "\n".join([
+            "# Repo map", "", "## Layout", "",
+            "- `src/` — the command-line tool",
+            "- `tests/` — the suites",
+            "- `docs/` — notes for whoever works here next",
+            "- `scripts/` — build helpers",
+            "- `legacy/` — the old PHP exporter",
+            "", "## src/", "",
+            "- `src/cli/main.ts` — the entry point",  # line 13
+            "- `src/export/` — one file for each step of an export", ""]))
+        self.commit("map")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-q", "-b", "feature/map")
+        self.assertEqual(said("MAP.md"), [])
+
+        create("src", "export", "retry.ts")
+        self.git("add", "src/export/retry.ts")
+        self.git("mv", "src/cli/main.ts", "src/cli/entry.ts")
+        os.rename(os.path.join(self.repo, "legacy", "export.php"), os.path.join(self.repo, "legacy", "export-v1.php"))
+        create("tests", "retry.test.ts")
+        self.ok("new", "decision", "retry-an-upload-twice", "--title", "Retry an upload twice")
+        self.assertIn("docs/agent/decisions/retry-an-upload-twice.md\n", self.git("ls-files", "--others", "--exclude-standard").stdout)
+        heading = "Added, removed or renamed in this work (against origin/main):"
+        closing = "Check that the map's lines for these still hold."
+        # After the map's warnings and before its count, sorted by path. The new note is not the map's business.
+        self.assertEqual(self.ok("check", "MAP.md").splitlines(), [
+            self.WARNS + "line 13: `src/cli/main.ts` is not in the repository (gone, renamed or mistyped).",
+            heading,
+            "  ?  legacy/export-v1.php",
+            "  D  legacy/export.php",
+            "  R  src/cli/main.ts -> src/cli/entry.ts",
+            "  A  src/export/retry.ts",
+            "  ?  tests/retry.test.ts",
+            closing,
+            "Map: 7 paths checked.",
+            "Checked 0 note(s) and the index: 0 errors, 1 warnings."])
+        # Asked about the whole folder, or about a note, `check` lists none of it.
+        self.assertEqual(said(), [])
+        self.assertEqual(said("cli-flags-live-in-one-registry"), [])
+
+        # Committed, it is still this work: the comparison is with the commit where this branch left the default one.
+        self.commit("retry an upload twice")
+        renamed = ["  R  legacy/export.php -> legacy/export-v1.php", "  R  src/cli/main.ts -> src/cli/entry.ts"]
+        self.assertEqual(said("MAP.md"), [heading] + renamed + ["  A  src/export/retry.ts", "  A  tests/retry.test.ts", closing])
+        # More rows than are printed: the first 30 by path, then how many were left out.
+        for i in range(28):
+            create("drafts", "%02d.ts" % i)
+        drafts = ["  ?  drafts/%02d.ts" % i for i in range(28)]
+        self.assertEqual(said("map"), [heading] + drafts + renamed + ["  … 2 more", closing])
+
+        # A default branch that shares no commit with this one is no better than none: only what is not yet committed is told.
+        orphan = self.git("-c", "user.name=x", "-c", "user.email=x@example.test", "commit-tree", "-m", "unrelated", "HEAD^{tree}")
+        self.git("update-ref", "refs/remotes/origin/main", orphan.stdout.strip())
+        uncommitted = ["Added, removed or renamed and not yet committed (no default branch to compare with):"] + drafts + [closing]
+        self.assertEqual(said("MAP.md"), uncommitted)
+        self.git("remote", "remove", "origin")
+        self.assertIsNone(agent_context.default_branch(self.repo))
+        self.assertEqual(said("MAP.md"), uncommitted)
+
+        # A fault while listing costs the list and nothing else.
+        whole = self.ok("check", "MAP.md").splitlines()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.repo)
+        out = io.StringIO()
+        with mock.patch.object(agent_context, "map_moved", side_effect=RuntimeError("boom")):
+            with contextlib.redirect_stdout(out), warnings.catch_warnings():
+                # The walk for credentials leaves its files for the collector to close, which only shows in-process.
+                warnings.simplefilter("ignore", ResourceWarning)
+                self.assertEqual(agent_context.main(["check", "MAP.md"]), 0)
+        self.assertEqual(out.getvalue().splitlines(), [line for line in whole if line not in uncommitted])
+        # No map, no list, whatever has moved.
+        os.remove(self.path("MAP.md"))
+        self.assertEqual(said("MAP.md"), ['No docs/agent/MAP.md here; "map init" writes one.'])
+
 
 if __name__ == "__main__":
     unittest.main()

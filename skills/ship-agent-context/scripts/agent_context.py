@@ -91,6 +91,8 @@ MAP_NOTABLE = (
     "Makefile", "Dockerfile", "docker-compose.yml", "plugin.json", "marketplace.json", "hooks.json")
 MAP_NOTABLE_STEMS = ("main", "index", "cli", "app", "server", "manage", "__main__")
 MAP_SCAN_LINES = 200
+# The most rows `check MAP.md` prints of what the work added, removed or renamed.
+MAP_MOVED_ROWS = 30
 # What `map init` writes above one line for each top-level directory.
 MAP_SKELETON = """# Repo map
 
@@ -1296,6 +1298,40 @@ def map_warnings(root):
             + [where + message for message in whole]), len(parsed["items"])
 
 
+def map_moved(root):
+    """The lines `check` prints, when it is asked about the map, for the files this work added, removed or renamed, so
+    that the map's lines for them can be fixed: everything since the branch left the default one, or only what is not
+    yet committed when that cannot be told. Notes are left out. Empty when nothing moved or git cannot say."""
+    commit, heading = "HEAD", "Added, removed or renamed and not yet committed (no default branch to compare with):"
+    base = default_branch(root)
+    if base:
+        code, out, _ = run(["git", "merge-base", "HEAD", base], cwd=root)
+        if code == 0 and out.strip():
+            name = base[len("refs/remotes/"):] if base.startswith("refs/remotes/") else base
+            commit, heading = out.strip(), "Added, removed or renamed in this work (against %s):" % name
+    rows = []  # (where the file is now, or was when it is removed; the status letter; what is printed as its path)
+    code, out, _ = run(["git", "diff", "--name-status", "--diff-filter=ADR", "-M", commit], cwd=root)
+    if code != 0:
+        return []
+    for line in out.split("\n"):
+        fields = line.split("\t")
+        if len(fields) == 3 and fields[0].startswith("R"):  # R and how alike the two are, the old path, the new path
+            rows.append((fields[2], "R", "%s -> %s" % (fields[1], fields[2])))
+        elif len(fields) == 2:
+            rows.append((fields[1], fields[0], fields[1]))
+    code, out, _ = run(["git", "ls-files", "--others", "--exclude-standard"], cwd=root)
+    if code != 0:
+        return []
+    rows += [(path, "?", path) for path in out.split("\n") if path]
+    notes = FOLDER.replace(os.sep, "/") + "/"
+    rows = sorted(row for row in rows if not row[0].startswith(notes))
+    if not rows:
+        return []
+    return ([heading] + ["  %s  %s" % (letter, shown) for _, letter, shown in rows[:MAP_MOVED_ROWS]]
+            + (["  … %d more" % (len(rows) - MAP_MOVED_ROWS)] if len(rows) > MAP_MOVED_ROWS else [])
+            + ["Check that the map's lines for these still hold."])
+
+
 def map_scan(tree, base, depth):
     """The lines `map scan` prints for what git tracks below the directory `base` (the whole repository when it is
     empty): the totals, a line for each directory down to `depth` levels, and the files directly in `base`. A symlink
@@ -1616,6 +1652,12 @@ def cmd_check(a):
         print("warning: " + w)
     for e in errors:
         print("error: " + e)
+    if map_named and map_claims is not None:  # asked about the map, and there is one
+        try:
+            for line in map_moved(root):
+                print(line)
+        except Exception:  # the list is a help in fixing the map: a fault in it costs the list and nothing else
+            pass
     if map_claims is not None:
         print("Map: %d paths checked." % map_claims)
     elif map_named:
