@@ -2,12 +2,14 @@
 type: decision
 status: active
 created: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 summary: ship-handoff is a separate skill with /shipit:handoff and /shipit:pickup; a hand-off stays a status note that agent_context.py seals (handoff) and checks before work continues (pickup); a baseline is measured before the…
 paths: [skills/ship-agent-context/*, plugins/shipit/commands/*]
 ---
 
 # ship-handoff is its own skill; a hand-off stays a status note, sealed and picked up through the notes script
+
+> Revised 2026-12-24: the version in H4 is now 1.4.3, and the work is stacked on the repo map, which the maintainer chose to build first; see [repo-map-in-agent-context](repo-map-in-agent-context.md).
 
 ## Context
 
@@ -20,7 +22,7 @@ Chosen by the maintainer at the plan's checkpoint (2026-12-21) and at approval (
 - **H1 — A new skill, `ship-handoff`, with the mechanics in the existing notes script.** The hand-off stays a `status` note, so the digest, `reconcile`, `archive` and `check` keep working. `agent_context.py` gains `handoff` (seal) and `pickup` (what moved since).
 - **H2 — Six success criteria**, the two they stated (a document under `docs/agent/`, and the printed command) and four they confirmed: a fresh agent given only the command continues correctly, measured by a round trip; the note fits the notes lifecycle; its state comes from git and records the commit; nothing is committed or pushed by the skill.
 - **H3 — Baseline first, then build.** The evaluation harness is built and a baseline (no skill, and today's skill) is shown to the maintainer at a gate before any skill code is written.
-- **H4 — It ships as `shipit` 1.4.2**, a patch, in line with the recorded patch-only stance; 1.5.0 was offered.
+- **H4 — It ships as a patch release**, in line with the recorded patch-only stance; 1.5.0 was offered. The number was 1.4.2 at approval. On 2026-12-24 the maintainer chose to build the repo map first, which took 1.4.2, so this ships as `shipit` 1.4.3.
 - Hand-off to another machine by committing and pushing the note was offered and not chosen.
 
 Decided by the agent while planning, listed to the maintainer as decisions to look at before they approved the plan, and not individually confirmed:
