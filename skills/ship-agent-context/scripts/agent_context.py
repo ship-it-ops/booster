@@ -1430,7 +1430,7 @@ def map_scan(tree, base, depth):
             line += "  notable: " + ", ".join(sorted(d["notable"]))
         lines.append(line)
     if len(dirs) > MAP_SCAN_LINES:
-        lines.append('… %d more directories; narrow with "map scan DIR" or raise --depth.' % (len(dirs) - MAP_SCAN_LINES))
+        lines.append('… %d more directories; narrow with "map scan DIR" or lower --depth.' % (len(dirs) - MAP_SCAN_LINES))
     return lines + ["Root files: " + (", ".join(sorted(loose)) or "(none)")]
 
 

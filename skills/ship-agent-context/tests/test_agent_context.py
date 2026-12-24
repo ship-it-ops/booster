@@ -1301,7 +1301,7 @@ class Map(Base):
             "Root files: (none)"])
         many = agent_context.map_scan(tree("d%03d/f.txt" % i for i in range(205)), "", 2)
         self.assertEqual(many[1:201], ["d%03d/  1 file  (.txt 1)" % i for i in range(200)])
-        self.assertEqual(many[201:], ['… 5 more directories; narrow with "map scan DIR" or raise --depth.', "Root files: (none)"])
+        self.assertEqual(many[201:], ['… 5 more directories; narrow with "map scan DIR" or lower --depth.', "Root files: (none)"])
 
     def test_map_init_writes_a_skeleton_once(self):
         exists = 'docs/agent/MAP.md already exists. Edit it, and run "check MAP.md".\n'
