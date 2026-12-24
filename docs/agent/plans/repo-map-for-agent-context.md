@@ -431,7 +431,7 @@ No further run was started: the full depth allows one recheck. The fixes made fo
 
 ## Status
 
-**Built on 2026-12-24: all ten tasks done and verified. Still to be shown, by CI once the branch is pushed: the `Validate` workflow on a pull request. Nothing here was pushed.**
+**Built on 2026-12-24: all ten tasks done and verified. Pushed the same day, at the user's choice, as pull request 13 against `main`. CI passed there on `c730a5d`: all 12 checks, including the `Validate` workflow, CodeQL and the automated review, which had no findings. When this was written the pull request was open and waiting for the approving review that the branch's protection requires; check its state before relying on that.**
 
 Branch `ship/repo-map-for-agent-context`, cut from `plan/repo-map-for-agent-context` at `2dbc6f2`. First task commit `3d80408`; last commit before this record `30a9f19`.
 
