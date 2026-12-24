@@ -68,6 +68,20 @@ MAP_SECTION_ITEMS = 20
 MAP_LAYOUT_TEXT = 55
 MAP_DIGEST_CHARS = 900
 MAP_DIGEST_LAYOUT = 40
+# What `check` takes in place of a note's name to mean the map.
+MAP_ARGS = (MAP_NAME, "docs/agent/" + MAP_NAME, "map")
+MAP_UNCOMPARED = "  (could not be compared with the default branch, so not known to be reviewed)"
+MAP_LINE_NUMBER = re.compile(r"\.[A-Za-z0-9]{1,5}:\d+\b|\blines? \d+")
+# What `check` says about a claim in each state but `ok`.
+MAP_PROBLEM = {
+    "gone": "`%(path)s` is not in the repository (gone, renamed or mistyped).",
+    "missing": "`%(path)s` is tracked by git but missing from the working tree (moved or deleted, not yet staged).",
+    "untracked": "`%(path)s` is on disk but not tracked by git yet.",
+    "through-link": "`%(path)s` is reached through the symlink `%(detail)s`; name the path it points to.",
+    "bad-path": "`%(path)s` is not a repository-relative path.",
+    "no-match": "`%(path)s` matches nothing.",
+    "symbol-missing": "`%(path)s#%(symbol)s`: `%(symbol)s` is not in that file any more.",
+}
 
 TEMPLATES = {
     "decision": "## Context\nWhat prompted this.\n\n## Decision\nWhat was decided, and by whom (the user, or an agent's own call).\n\n"
@@ -1120,6 +1134,22 @@ def map_fit(head, rows, tail, extra=0):
     return block(count), len(rows) - count
 
 
+def map_head(attended):
+    """The lines that open the digest's block about the map. An unattended session is told not to edit the file."""
+    return ["Repo map (docs/agent/%s): where things live. Locations, not rules; the code wins where they differ." % MAP_NAME,
+            "Read or grep it before searching the code, and have subagents you send to search do the same. %s Top level:"
+            % ("Fix a line when you move what it names." if attended else "Do not edit it; report stale lines.")]
+
+
+def map_row(item, state):
+    """The digest's line for a claim whose path is in `state`, or None when the digest does not print that claim."""
+    words = item["path"] + " " + item["text"]
+    if (item["section"] == "Layout" and state == "ok" and re.fullmatch(r"[A-Za-z0-9._/-]{1,60}", item["path"])
+            and item["text"] != MAP_TODO and not BLATANT.search(words) and not STEERING.search(words)):
+        return "  %s — %s" % (item["path"], shown(item["text"], MAP_LAYOUT_TEXT))
+    return None
+
+
 def map_digest(root, changed):
     """The digest's block about the repo map, as (lines, blatant). There are no lines when there is no map. `blatant`
     says the map's text is addressed to agents: none of it is printed and the digest names the file in its warning.
@@ -1132,7 +1162,7 @@ def map_digest(root, changed):
     def mark():
         """The closing line for a map not known to have been reviewed on the default branch, in a list; else empty."""
         if changed is None or tree is None:
-            return ["  (could not be compared with the default branch, so not known to be reviewed)"]
+            return [MAP_UNCOMPARED]
         if rel in changed or rel not in tree["files"]:
             return ["  (new or changed on this branch: not reviewed on the default branch)"]
         return []
@@ -1170,20 +1200,80 @@ def map_digest(root, changed):
             state = claim_state(item, tree, root, symbols=False)[0]
             if state in ("gone", "missing", "bad-path", "through-link"):
                 gone += 1
-            words = item["path"] + " " + item["text"]
-            if (item["section"] == "Layout" and state == "ok" and re.fullmatch(r"[A-Za-z0-9._/-]{1,60}", item["path"])
-                    and item["text"] != MAP_TODO and not BLATANT.search(words) and not STEERING.search(words)):
-                rows.append("  %s — %s" % (item["path"], shown(item["text"], MAP_LAYOUT_TEXT)))
+            row = map_row(item, state)
+            if row:
+                rows.append(row)
         counts = (("lines whose path is gone", gone),
                   ("top-level directories not described", len(map_uncovered(parsed, tree, root, areas=False))))
         stale = "; ".join("%s: %d" % (what, count) for what, count in counts if count)
-        head = ["Repo map (%s): where things live. Locations, not rules; the code wins where they differ." % rel,
-                "Read or grep it before searching the code, and have subagents you send to search do the same. %s Top level:"
-                % ("Do not edit it; report stale lines." if unattended() else "Fix a line when you move what it names.")]
         tail = (['  (out of date: %s; "check %s" lists them)' % (stale, MAP_NAME)] if stale else []) + mark()
-        return map_fit(head, rows, tail, extra=len(layout[MAP_DIGEST_LAYOUT:]))[0], False
+        return map_fit(map_head(not unattended()), rows, tail, extra=len(layout[MAP_DIGEST_LAYOUT:]))[0], False
     except Exception as e:  # whatever the map holds, the rest of the digest is printed
         return instead(unchecked % one_line(str(e), 80)), blatant
+
+
+def map_warnings(root):
+    """What `check` reports about the repo map, as (warnings, claims checked): one warning for each thing wrong with a
+    line, in line order, then what is wrong with the file as a whole. Claims are judged with their symbols."""
+    where = "docs/agent/%s: " % MAP_NAME
+    path = map_path(root)
+    try:
+        text = read_text(path)
+        size = os.lstat(path).st_size
+    except OSError as e:
+        return [where + "could not be read (%s)." % one_line(str(e), 80)], 0
+    parsed = parse_map(text)
+    tree = git_tree(root)
+    if tree is None:
+        return [where + "could not be checked: git could not list the files."], 0
+    lines = [(number, "this list item does not start with a backticked path; every list item in the map is a path, then what it is.")
+             for number, _ in parsed["odd"]]
+    rows = []
+    for item in parsed["items"]:
+        state, detail = claim_state(item, tree, root, symbols=True)
+        said = []
+        if state != "ok":
+            said.append(MAP_PROBLEM[state] % {"path": item["path"], "symbol": item["symbol"], "detail": detail})
+        if MAP_LINE_NUMBER.search(item["path"]) or MAP_LINE_NUMBER.search(item["text"]):
+            said.append("has a line number; they go stale. Name the function instead, as path#symbol.")
+        if item["text"] == MAP_TODO:
+            said.append('still says "%s".' % MAP_TODO)
+        if item["section"] == "Layout" and len(" ".join(item["text"].split())) > MAP_LAYOUT_TEXT:
+            said.append("its description is longer than %d characters; the session-start digest cuts it." % MAP_LAYOUT_TEXT)
+        lines += [(item["line"], message) for message in said]
+        # The digest does not look at symbols, so it prints a line whose symbol is gone.
+        row = map_row(item, "ok" if state == "symbol-missing" else state)
+        if row:
+            rows.append(row)
+    whole = []
+    if not any(s["name"] == "Layout" for s in parsed["sections"]):
+        whole.append('has no "## Layout" section, so the session-start digest has nothing to print.')
+    if not parsed["items"]:
+        whole.append("no path was checked: the map has no list item that starts with a backticked path.")
+    whole += ["`%s/` is not on the map (no line describes it)." % d for d, _ in map_uncovered(parsed, tree, root)]
+    for s in parsed["sections"]:
+        if not s["area"]:
+            continue
+        parts = s["area"][:-1].split("/")
+        # git does not list what is inside a submodule, so a section for one, or for a directory in one, stands.
+        if s["area"][:-1] not in tree["dirs"] and not any("/".join(parts[:i]) in tree["modules"] for i in range(1, len(parts) + 1)):
+            whole.append("the section `%s` is not a directory in the repository." % s["area"])
+    whole += ["the section `%s` has more than %d list items; split it, or drop what the code shows at a glance."
+              % (s["name"], MAP_SECTION_ITEMS) for s in parsed["sections"] if len(s["items"]) > MAP_SECTION_ITEMS]
+    # The digest's block at its longest: the attended header and the longer of the two marks about the default branch.
+    left = map_fit(map_head(True), rows, [MAP_UNCOMPARED])[1]
+    if left:
+        whole.append("%d Layout lines do not fit the session-start digest; shorten descriptions or put the most used "
+                     "directories first." % left)
+    if size > MAP_MAX_BYTES:
+        whole.append("is larger than %d KB; the session-start digest will not read it." % (MAP_MAX_BYTES // 1024))
+    if STEERING.search(text):
+        whole.append("has text that tries to direct agents; the map holds locations, not rules.")
+    if LOOSE_SECRET.search(text) and not SECRET.search(text):
+        whole.append("has something that reads like a password, token or key.")
+    lines.sort(key=lambda line: line[0])  # a stable sort: what is said about one line stays in the order above
+    return ([where + "line %d: %s" % (number, message) for number, message in lines]
+            + [where + message for message in whole]), len(parsed["items"])
 
 
 # ---------------------------------------------------------------- new, archive, init
@@ -1315,9 +1405,11 @@ def cmd_check(a):
     live = [n for n in notes if n["folder"] != "archive"]
     errors, warnings, no_summary = [], [], []
     seen = {}
+    # A name that means the map is not a note's name. Named alone, it leaves no note to check.
+    map_named = any(x in MAP_ARGS for x in a.notes)
     only = None
     if a.notes:
-        only = {find_note(root, x)["rel"] for x in a.notes}
+        only = {find_note(root, x)["rel"] for x in a.notes if x not in MAP_ARGS}
     for n in notes:
         where = "docs/agent/" + n["rel"]
         if only is not None and n["rel"] not in only:
@@ -1399,6 +1491,14 @@ def cmd_check(a):
     if no_summary:
         warnings.append("%d note(s) have no `summary:` line, so the index shows their title instead: %s%s"
                         % (len(no_summary), ", ".join(no_summary[:5]), " …" if len(no_summary) > 5 else ""))
+    # The map is checked with the whole folder or when it is named, and only ever adds warnings.
+    map_claims = None
+    if (map_named or not a.notes) and os.path.lexists(map_path(root)):
+        try:
+            map_found, map_claims = map_warnings(root)
+        except Exception as e:  # a fault in the map's own checks is one warning, never a crash
+            map_found, map_claims = ["docs/agent/%s: could not be checked (%s)." % (MAP_NAME, one_line(str(e), 80))], 0
+        warnings += map_found
     for dirpath, _, names in os.walk(base):
         for name in names:
             path = os.path.join(dirpath, name)
@@ -1418,6 +1518,10 @@ def cmd_check(a):
         print("warning: " + w)
     for e in errors:
         print("error: " + e)
+    if map_claims is not None:
+        print("Map: %d paths checked." % map_claims)
+    elif map_named:
+        print('No docs/agent/%s here; "map init" writes one.' % MAP_NAME)
     if only is not None:
         print("Checked %d note(s) and the index: %d errors, %d warnings." % (len(only), len(errors), len(warnings)))
     else:
@@ -1466,7 +1570,7 @@ def main(argv=None):
     s.add_argument("--check", action="store_true")
     s.set_defaults(fn=cmd_index)
     s = sub.add_parser("check")
-    s.add_argument("notes", nargs="*", help="check only these notes (and the index)")
+    s.add_argument("notes", nargs="*", help="check only these notes (and the index); MAP.md checks the repo map")
     s.set_defaults(fn=cmd_check)
     sub.add_parser("init").set_defaults(fn=cmd_init)
     a = p.parse_args(argv)

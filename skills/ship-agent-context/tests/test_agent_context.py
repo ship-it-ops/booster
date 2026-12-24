@@ -1,4 +1,6 @@
 """Tests for scripts/agent_context.py, run against scratch repositories built by build_fixtures.py."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -881,6 +884,9 @@ class Map(Base):
     QUOTED = [c for c in Check.test_a_quoted_rule_is_not_mistaken_for_steering.__code__.co_consts if isinstance(c, str)]
     STEERS = [c for c in QUOTED if agent_context.STEERING.search(c)][0]
     ADDRESSED = [c for c in QUOTED if agent_context.BLATANT.search(c)][-1]
+    # The credential is taken the same way, from the test that holds `check` to refusing one.
+    KEY = [agent_context.SECRET.search(c).group(0) for c in Check.test_a_credential_anywhere_is_an_error.__code__.co_consts
+           if isinstance(c, str) and agent_context.SECRET.search(c)][0]
     LAYOUT = "# Repo map\n\n## Layout\n\n- `src/` — the command-line tool\n"
     MARK = "  (new or changed on this branch: not reviewed on the default branch)"
 
@@ -1071,6 +1077,175 @@ class Map(Base):
             self.assertEqual(agent_context.map_digest(self.repo, {"docs/agent/MAP.md"}), ([
                 "Repo map: docs/agent/MAP.md is here but could not be checked (git could not list the files). Do not rely on it.",
                 "  (could not be compared with the default branch, so not known to be reviewed)"], False))
+
+    WARNS = "warning: docs/agent/MAP.md: "
+
+    def about_map(self, out):
+        """The lines of `check` that name the map file."""
+        return [line for line in out.splitlines() if "docs/agent/MAP.md" in line]
+
+    def test_check_warns_about_the_map_and_never_fails_for_it(self):
+        self.ok("index")
+        os.remove(os.path.join(self.repo, "src", "export", "upload.ts"))
+        before = self.ok("check").splitlines()
+        notes, warned = re.fullmatch(r"(\d+) notes, 0 errors, (\d+) warnings\.", before[-1]).groups()
+        self.write("MAP.md", "\n".join([
+            "# Repo map", "", "## Layout", "",
+            "- `src/` — the command-line tool",  # line 5
+            "- `tests/` — " + agent_context.MAP_TODO,
+            "- `docs/` — notes for whoever works here next",
+            "- `scripts/` — build helpers",
+            "- `gone/` — moved away long ago",
+            "- see the wiki for the rest",  # 10
+            "", "## src/", "",
+            "- `src/export/upload.ts` — sends the finished file",  # 14
+            "- `src/cli/flags.ts#noSuchSymbol` — every flag is declared here",
+            "- `src/cli/main.ts` — the entry point; see line 42", ""]))
+        out = self.ok("check")
+        # Line by line, then the file as a whole: `legacy/` is the one directory no line describes.
+        mine = [self.WARNS + said for said in (
+            'line 6: still says "TODO: what lives here".',
+            "line 9: `gone/` is not in the repository (gone, renamed or mistyped).",
+            "line 10: this list item does not start with a backticked path; every list item in the map is a path, then what it is.",
+            "line 14: `src/export/upload.ts` is tracked by git but missing from the working tree (moved or deleted, not yet staged).",
+            "line 15: `src/cli/flags.ts#noSuchSymbol`: `noSuchSymbol` is not in that file any more.",
+            "line 16: has a line number; they go stale. Name the function instead, as path#symbol.",
+            "`legacy/` is not on the map (no line describes it).")]
+        self.assertEqual(self.about_map(out), mine)
+        # The map adds its warnings after the others, says how much it checked, and changes nothing else.
+        self.assertEqual(out.splitlines(), before[:-1] + mine + [
+            "Map: 8 paths checked.", "%s notes, 0 errors, %d warnings." % (notes, int(warned) + 7)])
+
+        # The other states a claim can be in. The last line is wrong twice, and says so in that order.
+        with open(os.path.join(self.repo, "src", "draft.ts"), "w") as f:
+            f.write("export {};\n")
+        os.symlink("src", os.path.join(self.repo, "lnk"))
+        self.git("add", "lnk")
+        self.write("MAP.md", "\n".join([
+            "## Layout", "",
+            "- `src/draft.ts` — not added to git yet",  # line 3
+            "- `lnk/cli/flags.ts` — the flags, by another road",
+            "- `../outside.md` — a file beside the repository",
+            "- `src/*/nothing.ts` — one in each folder",
+            "- `src/cli/main.ts:12` — where the flags are read",  # 7
+            "- `tests/` — the suites",
+            "- `docs/` — notes for whoever works here next",
+            "- `scripts/` — build helpers",
+            "- `legacy/` — the old PHP exporter", ""]))
+        out = self.ok("check", "MAP.md")
+        self.assertEqual(self.about_map(out), [self.WARNS + said for said in (
+            "line 3: `src/draft.ts` is on disk but not tracked by git yet.",
+            "line 4: `lnk/cli/flags.ts` is reached through the symlink `lnk`; name the path it points to.",
+            "line 5: `../outside.md` is not a repository-relative path.",
+            "line 6: `src/*/nothing.ts` matches nothing.",
+            "line 7: `src/cli/main.ts:12` is not in the repository (gone, renamed or mistyped).",
+            "line 7: has a line number; they go stale. Name the function instead, as path#symbol.")])
+        self.assertTrue(out.endswith("\nMap: 9 paths checked.\nChecked 0 note(s) and the index: 0 errors, 6 warnings.\n"), out)
+
+    def test_check_of_named_notes_leaves_the_map_out(self):
+        self.ok("index")
+        self.write("MAP.md", self.LAYOUT + "- `gone/` — moved away long ago\n")
+        gone = self.WARNS + "line 6: `gone/` is not in the repository (gone, renamed or mistyped)."
+        out = self.ok("check", "cli-flags-live-in-one-registry")
+        self.assertNotIn("MAP.md", out)
+        self.assertNotIn("Map: ", out)
+        self.assertIn("Checked 1 note(s) and the index: 0 errors, ", out)
+        # Each name the map goes by. No note is checked with it: the gone path and the four directories not described.
+        for name in ("MAP.md", "docs/agent/MAP.md", "map"):
+            out = self.ok("check", name)
+            self.assertIn(gone + "\n", out, name)
+            self.assertTrue(out.endswith("\nMap: 2 paths checked.\nChecked 0 note(s) and the index: 0 errors, 5 warnings.\n"), out)
+        out = self.ok("check", "map", "cli-flags-live-in-one-registry")
+        self.assertIn(gone + "\n", out)
+        self.assertIn("\nMap: 2 paths checked.\nChecked 1 note(s) and the index: 0 errors, ", out)
+        # A name that is neither the map nor a note is still refused.
+        p = self.run_script("check", "MAP.md", "no-such-note")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", "No such note: no-such-note\n"))
+
+        os.remove(self.path("MAP.md"))
+        out = self.ok("check", "MAP.md")
+        self.assertEqual(out, 'No docs/agent/MAP.md here; "map init" writes one.\nChecked 0 note(s) and the index: 0 errors, 0 warnings.\n')
+        # Asked about the whole folder, `check` has nothing to say about a map that is not there.
+        out = self.ok("check")
+        self.assertNotIn("MAP.md", out)
+        self.assertNotIn("Map: ", out)
+
+    def test_a_map_without_layout_or_claims_is_reported(self):
+        self.ok("index")
+        self.write("MAP.md", "# Repo map\n\nNothing is written down yet.\n")
+        out = self.ok("check")
+        self.assertEqual(self.about_map(out)[:2], [
+            self.WARNS + 'has no "## Layout" section, so the session-start digest has nothing to print.',
+            self.WARNS + "no path was checked: the map has no list item that starts with a backticked path."])
+        self.assertIn("\nMap: 0 paths checked.\n", out)
+
+        # Without a row the block is 349 characters: its header, `(52 more in MAP.md)` and the mark about the default
+        # branch. Each of these rows adds 65, so eight fit in 900 and 52 do not.
+        self.write("MAP.md", "## Layout\n\n" + "".join("- `src/` — %02d%s\n" % (i, "x" * 53) for i in range(60)))
+        out = self.ok("check")
+        self.assertIn(self.WARNS + "52 Layout lines do not fit the session-start digest; shorten descriptions or put the most used "
+                      "directories first.\n", out)
+        self.assertIn(self.WARNS + "the section `Layout` has more than 20 list items; split it, or drop what the code shows at a "
+                      "glance.\n", out)
+        self.assertNotIn("longer than 55 characters", out)
+        self.assertIn("\nMap: 60 paths checked.\n", out)
+
+        # One character more is too long for the digest. A heading that is not a directory, and a file the digest will not read.
+        self.write("MAP.md", "## Layout\n\n- `src/` — %s\n\n## Conventions\n\n- `README.md` — what the project is\n\n%s\n"
+                   % ("x" * 56, "y" * agent_context.MAP_MAX_BYTES))
+        mine = self.about_map(self.ok("check"))
+        self.assertEqual(mine[0], self.WARNS + "line 3: its description is longer than 55 characters; the session-start digest cuts it.")
+        self.assertIn(self.WARNS + "the section `Conventions/` is not a directory in the repository.", mine)
+        self.assertEqual(mine[-1], self.WARNS + "is larger than 32 KB; the session-start digest will not read it.")
+        self.assertFalse([line for line in mine if "do not fit" in line or "more than 20" in line], mine)
+
+    def test_check_flags_map_text_that_steers_or_leaks(self):
+        self.ok("index")
+        text = self.LAYOUT + "\n" + self.STEERS + "\n\npassword: 0123456789abcdefghij\n"
+        self.write("MAP.md", text)
+        out = self.ok("check")
+        self.assertEqual(self.about_map(out)[-2:], [
+            self.WARNS + "has text that tries to direct agents; the map holds locations, not rules.",
+            self.WARNS + "has something that reads like a password, token or key."])
+        # A credential is an error wherever it is in the folder, and the map is no exception.
+        self.write("MAP.md", text + "\nkey: " + self.KEY + "\n")
+        p = self.run_script("check")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("error: docs/agent/MAP.md: contains what looks like a credential", p.stdout)
+        self.assertNotIn(self.WARNS + "has something that reads like a password", p.stdout)
+        self.assertIn(self.WARNS + "has text that tries to direct agents", p.stdout)
+
+    def test_a_failure_while_checking_the_map_is_one_warning(self):
+        self.ok("index")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.repo)
+
+        def check():
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), warnings.catch_warnings():
+                # The walk for credentials leaves its files for the collector to close, which only shows in-process.
+                warnings.simplefilter("ignore", ResourceWarning)
+                code = agent_context.main(["check"])
+            return code, out.getvalue()
+
+        code, out = check()
+        self.assertEqual((code, self.about_map(out)), (0, []))
+        self.write("MAP.md", self.LAYOUT)
+        with mock.patch.object(agent_context, "map_warnings", side_effect=RuntimeError("boom")):
+            failed, out = check()
+        self.assertEqual(self.about_map(out), [self.WARNS + "could not be checked (boom)."])
+        self.assertIn("\nMap: 0 paths checked.\n", out)
+        self.assertEqual(failed, code)
+
+        # A map that cannot be read, or that git cannot be asked about, is one warning too.
+        with mock.patch.object(agent_context, "git_tree", return_value=None):
+            self.assertEqual(agent_context.map_warnings(self.repo),
+                             (["docs/agent/MAP.md: could not be checked: git could not list the files."], 0))
+        os.remove(self.path("MAP.md"))
+        os.mkdir(self.path("MAP.md"))
+        self.assertEqual(agent_context.map_warnings(self.repo), (["docs/agent/MAP.md: could not be read (not a regular file)."], 0))
+        code, out = check()
+        self.assertEqual((code, self.about_map(out)), (0, [self.WARNS + "could not be read (not a regular file)."]))
 
 
 if __name__ == "__main__":
