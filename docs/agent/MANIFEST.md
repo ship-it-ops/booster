@@ -55,6 +55,7 @@
 
 - [live-tests-through-installed-plugins](investigations/live-tests-through-installed-plugins.md) — What ran live after the refresh: hooks, pre-approved commands, a trigger survey, and the planner and executor end to end on a real change; four defects found and fixed, what is still untested
 - [obsidian-knowledge-graph-refresh-audit](investigations/obsidian-knowledge-graph-refresh-audit.md) — obsidian-knowledge-graph audit: six reviewers, three judged scenarios in a sandboxed vault, a no-skill control, three rounds and a final run
+- [repo-map-evaluation](investigations/repo-map-evaluation.md) — lookup target met: mean turns and tokens lower with the map on 3 of 4 questions, higher on 1, all 16 answers correct; the map line was fixed in 2 of 2 upkeep runs, which had no control
 - [ship-agent-context-refresh-audit](investigations/ship-agent-context-refresh-audit.md) — ship-agent-context audit: six reviewers, three judged scenarios (pick-up, capture, no folder), three rounds
 - [ship-better-plans-design-audit](investigations/ship-better-plans-design-audit.md) — Audit found plan unbuildable as written; layout+control-flow fixes
 - [ship-better-plans-refresh-audit](investigations/ship-better-plans-refresh-audit.md) — Six-persona audit plus before/after evaluation of ship-better-plans
