@@ -1247,6 +1247,104 @@ class Map(Base):
         code, out = check()
         self.assertEqual((code, self.about_map(out)), (0, [self.WARNS + "could not be read (not a regular file)."]))
 
+    def test_scan_lists_directories_counts_and_notable_files(self):
+        self.assertEqual(self.ok("map", "scan").splitlines(), [
+            "Tracked: 26 files, 5 top-level directories, 0 symlinks.",
+            "docs/  14 files  (.md 14)",
+            "  docs/agent/  14 files  (.md 14)",
+            "legacy/  1 file  (.php 1)",
+            "scripts/  1 file  (.mjs 1)",
+            "src/  5 files  (.ts 5)",
+            "  src/cli/  2 files  (.ts 2)  notable: main.ts",
+            "  src/export/  3 files  (.ts 3)",
+            "tests/  1 file  (.ts 1)",
+            "Root files: .gitignore, README.md, package.json, tsconfig.json"])
+        # Rooted at a directory: the directories in it are the first level, and here it holds no file of its own.
+        rooted = self.ok("map", "scan", "src", "--depth", "1")
+        self.assertEqual(rooted.splitlines(), [
+            "Tracked: 5 files, 2 top-level directories, 0 symlinks.",
+            "src/cli/  2 files  (.ts 2)  notable: main.ts",
+            "src/export/  3 files  (.ts 3)",
+            "Root files: (none)"])
+        self.assertEqual(self.ok("map", "scan", "src/", "--depth", "1"), rooted)
+        for path in ("nope", "README.md"):
+            p = self.run_script("map", "scan", path)
+            self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", "Not a tracked directory: %s\n" % path))
+
+        # A tracked symlink is a file, with the extension of its own name and not of what it points to.
+        os.symlink(os.path.join("cli", "main.ts"), os.path.join(self.repo, "src", "latest"))
+        self.git("add", "src/latest")
+        lines = self.ok("map", "scan").splitlines()
+        self.assertEqual(lines[0], "Tracked: 27 files, 5 top-level directories, 1 symlinks.")
+        self.assertIn("src/  6 files  (.ts 5, (none) 1)  symlinks: 1", lines)
+        self.assertIn("  src/cli/  2 files  (.ts 2)  notable: main.ts", lines)
+        # It changes nothing, so an unattended session may run it; and it needs a repository, not the folder.
+        self.assertEqual(self.ok("map", "scan", env={"CI": "true"}).splitlines(), lines)
+        bare = self.ok("map", "scan", cwd=os.path.join(os.path.dirname(self.repo), "c-bare")).splitlines()
+        self.assertEqual(bare[0], "Tracked: 12 files, 4 top-level directories, 0 symlinks.")
+        self.assertIn("  src/cli/  2 files  (.ts 2)  notable: main.ts", bare)
+        p = self.run_script("map", "scan", cwd=self.tmp)
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", "Not inside a git repository.\n"))
+
+        # What the fixture does not hold: more than three extensions, several notable files, and more lines than the cap.
+        def tree(files):
+            return {"files": set(files), "dirs": set(), "links": set(), "modules": set(), "sparse": False}
+
+        mixed = tree(["a/index.py", "a/y.py", "a/README.md", "a/w.md", "a/Makefile", "a/u.c", "a/v.txt"])
+        self.assertEqual(agent_context.map_scan(mixed, "", 2), [
+            "Tracked: 7 files, 1 top-level directories, 0 symlinks.",
+            "a/  7 files  (.md 2, .py 2, (none) 1)  notable: Makefile, README.md, index.py",
+            "Root files: (none)"])
+        many = agent_context.map_scan(tree("d%03d/f.txt" % i for i in range(205)), "", 2)
+        self.assertEqual(many[1:201], ["d%03d/  1 file  (.txt 1)" % i for i in range(200)])
+        self.assertEqual(many[201:], ['… 5 more directories; narrow with "map scan DIR" or raise --depth.', "Root files: (none)"])
+
+    def test_map_init_writes_a_skeleton_once(self):
+        exists = 'docs/agent/MAP.md already exists. Edit it, and run "check MAP.md".\n'
+        # Never unattended.
+        p = self.run_script("map", "init", env={"CI": "true"})
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("read-only here", p.stderr)
+        self.assertFalse(os.path.lexists(self.path("MAP.md")))
+        # Never through a link: one that points nowhere is still a map that exists, and nothing is written where it points.
+        outside = os.path.join(self.tmp, "outside.md")
+        os.symlink(outside, self.path("MAP.md"))
+        p = self.run_script("map", "init")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", exists))
+        self.assertFalse(os.path.lexists(outside))
+        self.assertTrue(os.path.islink(self.path("MAP.md")))
+        os.remove(self.path("MAP.md"))
+
+        # A directory git does not track gets no line.
+        os.mkdir(os.path.join(self.repo, "fresh"))
+        with open(os.path.join(self.repo, "fresh", "x.txt"), "w") as f:
+            f.write("x\n")
+        self.assertEqual(self.ok("map", "init"), (
+            "Created docs/agent/MAP.md with 5 top-level directories to describe. Replace every TODO, put the most used "
+            'directories first, add a "## DIR/" section where an area needs depth, then run "check MAP.md". '
+            "Not staged or committed.\n"))
+        text = self.read("MAP.md")
+        self.assertTrue(text.startswith("# Repo map\n\n<!-- Where things live in this repository. "), text)
+        for said in ("fix that line in the same change", "add one line for it"):
+            self.assertIn(said, text)
+        self.assertTrue(text.endswith(" -->\n\n## Layout\n\n" + "".join(
+            "- `%s/` — TODO: what lives here\n" % d for d in ("docs", "legacy", "scripts", "src", "tests"))), text)
+        self.assertEqual(self.git("status", "--porcelain", "--", "docs/agent/MAP.md").stdout, "?? docs/agent/MAP.md\n")
+        # The skeleton is a map as `check` reads one: every directory has its line, and every line is still to be written.
+        self.ok("index")
+        out = self.ok("check", "MAP.md")
+        self.assertEqual(self.about_map(out), [self.WARNS + 'line %d: still says "TODO: what lives here".' % n for n in range(10, 15)])
+        self.assertIn("\nMap: 5 paths checked.\n", out)
+
+        # Once: a second run leaves the file as it is.
+        p = self.run_script("map", "init")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", exists))
+        self.assertEqual(self.read("MAP.md"), text)
+        # It needs the folder, and does not make one.
+        bare = os.path.join(os.path.dirname(self.repo), "c-bare")
+        self.assertEqual(self.run_script("map", "init", cwd=bare).returncode, 2)
+        self.assertFalse(os.path.exists(os.path.join(bare, "docs")))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,8 @@
     agent_context.py index [--check]             rebuild MANIFEST.md from the notes
     agent_context.py check [<note>...]           validate the folder, or just the notes you wrote (exit 1 on errors)
     agent_context.py init                        create the folder
+    agent_context.py map scan [<dir>] [--depth N]  what git tracks, directory by directory: what to write the repo map from
+    agent_context.py map init                    write a skeleton docs/agent/MAP.md to fill in
 
 Everything it reads under docs/agent/ is treated as data. It never runs a command
 found in a note. Standard library only; uses `git`, and `gh` for pull requests
@@ -82,6 +84,24 @@ MAP_PROBLEM = {
     "no-match": "`%(path)s` matches nothing.",
     "symbol-missing": "`%(path)s#%(symbol)s`: `%(symbol)s` is not in that file any more.",
 }
+# The files `map scan` names on a directory's line: these names, and any file called one of the stems before its extension.
+MAP_NOTABLE = (
+    "README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "SKILL.md", "package.json", "pyproject.toml", "setup.py",
+    "requirements.txt", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "composer.json",
+    "Makefile", "Dockerfile", "docker-compose.yml", "plugin.json", "marketplace.json", "hooks.json")
+MAP_NOTABLE_STEMS = ("main", "index", "cli", "app", "server", "manage", "__main__")
+MAP_SCAN_LINES = 200
+# What `map init` writes above one line for each top-level directory.
+MAP_SKELETON = """# Repo map
+
+<!-- Where things live in this repository. Locations, not rules: where this file and the code differ, the code is right.
+     Every list item is a backticked path, then what it is. When you move, rename, add or delete what a line names,
+     fix that line in the same change. If you had to search for a place this file did not give you, add one line for it
+     when you are already changing files; otherwise say so in your answer. "agent_context.py check MAP.md" lists stale lines. -->
+
+## Layout
+
+"""
 
 TEMPLATES = {
     "decision": "## Context\nWhat prompted this.\n\n## Decision\nWhat was decided, and by whom (the user, or an agent's own call).\n\n"
@@ -1276,6 +1296,84 @@ def map_warnings(root):
             + [where + message for message in whole]), len(parsed["items"])
 
 
+def map_scan(tree, base, depth):
+    """The lines `map scan` prints for what git tracks below the directory `base` (the whole repository when it is
+    empty): the totals, a line for each directory down to `depth` levels, and the files directly in `base`. A symlink
+    is a file here, with the extension of its own name."""
+    prefix = base + "/" if base else ""
+    dirs, tops, loose, files, links = {}, set(), [], 0, 0
+    for path in tree["files"]:
+        if not path.startswith(prefix):
+            continue
+        parts = path[len(prefix):].split("/")
+        name, link = parts[-1], path in tree["links"]
+        files += 1
+        links += link
+        if len(parts) == 1:
+            loose.append(name)
+            continue
+        tops.add(parts[0])
+        stem, ext = os.path.splitext(name)
+        ext = ext if len(ext) > 1 else "(none)"
+        for level in range(1, min(len(parts) - 1, depth) + 1):
+            d = dirs.setdefault(tuple(parts[:level]), {"files": 0, "links": 0, "ext": {}, "notable": []})
+            d["files"] += 1
+            d["links"] += link
+            d["ext"][ext] = d["ext"].get(ext, 0) + 1
+        if len(parts) - 1 <= depth and (name in MAP_NOTABLE or stem in MAP_NOTABLE_STEMS):
+            dirs[tuple(parts[:-1])]["notable"].append(name)
+    lines = ["Tracked: %d files, %d top-level directories, %d symlinks." % (files, len(tops), links)]
+    for parts in sorted(dirs)[:MAP_SCAN_LINES]:  # sorted part by part, so a directory's children follow it
+        d = dirs[parts]
+        common = sorted(d["ext"].items(), key=lambda pair: (-pair[1], pair[0]))[:3]
+        line = "%s%s/  %s  (%s)" % ("  " * (len(parts) - 1), prefix + "/".join(parts),
+                                    "1 file" if d["files"] == 1 else "%d files" % d["files"],
+                                    ", ".join("%s %d" % pair for pair in common))
+        if d["links"]:
+            line += "  symlinks: %d" % d["links"]
+        if d["notable"]:
+            line += "  notable: " + ", ".join(sorted(d["notable"]))
+        lines.append(line)
+    if len(dirs) > MAP_SCAN_LINES:
+        lines.append('… %d more directories; narrow with "map scan DIR" or raise --depth.' % (len(dirs) - MAP_SCAN_LINES))
+    return lines + ["Root files: " + (", ".join(sorted(loose)) or "(none)")]
+
+
+def cmd_map(a):
+    root = repo_root()
+    if a.action == "scan":
+        if not root:
+            raise Stop("Not inside a git repository.")
+        tree = git_tree(root)
+        if tree is None:
+            raise Stop("git could not list the files.")
+        base = "/".join(part for part in (a.path or "").split("/") if part not in ("", "."))
+        if base and base not in tree["dirs"]:
+            raise Stop("Not a tracked directory: %s" % a.path)
+        print("\n".join(map_scan(tree, base, a.depth)))
+        return 0
+    need_folder(root)
+    writable()
+    path = map_path(root)
+    exists = 'docs/agent/%s already exists. Edit it, and run "check %s".' % (MAP_NAME, MAP_NAME)
+    if os.path.lexists(path):  # true for a dangling symlink too
+        raise Stop(exists)
+    tree = git_tree(root)
+    if tree is None:
+        raise Stop("git could not list the files.")
+    tops = sorted(d for d in tree["dirs"] if "/" not in d)
+    text = MAP_SKELETON + "".join("- `%s/` — %s\n" % (d, MAP_TODO) for d in tops)
+    try:
+        with open(path, "x", encoding="utf-8") as f:  # "x" refuses a path that exists, a link included: nothing is followed
+            f.write(text.rstrip("\n") + "\n")
+    except FileExistsError:
+        raise Stop(exists)
+    print('Created docs/agent/%s with %d top-level directories to describe. Replace every TODO, put the most used '
+          'directories first, add a "## DIR/" section where an area needs depth, then run "check %s". Not staged or committed.'
+          % (MAP_NAME, len(tops), MAP_NAME))
+    return 0
+
+
 # ---------------------------------------------------------------- new, archive, init
 
 
@@ -1573,6 +1671,11 @@ def main(argv=None):
     s.add_argument("notes", nargs="*", help="check only these notes (and the index); MAP.md checks the repo map")
     s.set_defaults(fn=cmd_check)
     sub.add_parser("init").set_defaults(fn=cmd_init)
+    s = sub.add_parser("map")
+    s.add_argument("action", choices=("scan", "init"))
+    s.add_argument("path", nargs="?", help="scan: list only what is below this directory")
+    s.add_argument("--depth", type=int, default=2, help="scan: how many levels of directories to list (default 2)")
+    s.set_defaults(fn=cmd_map)
     a = p.parse_args(argv)
     try:
         return a.fn(a) or 0
