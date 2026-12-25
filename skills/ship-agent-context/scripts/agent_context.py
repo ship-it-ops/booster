@@ -90,8 +90,7 @@ HANDOFF_PATH = re.compile(r"[A-Za-z0-9._/-]+")
 # Where a clone records the hand-offs sealed in it, below the git directory that all of its working trees share.
 SEALS = os.path.join("ship-agent-context", "seals.json")
 # What `pickup` says to do about a hand-off that this clone's record does not vouch for.
-SEAL_ADVICE = ("Tell the user and ask before continuing; or, if this session itself wrote or changed the note, run "
-               "`handoff` on it again.")
+SEAL_ADVICE = "Tell the user and ask before continuing."
 # The repo map: one file that says what lives where.
 MAP_NAME = "MAP.md"
 MAP_TODO = "TODO: what lives here"
@@ -189,19 +188,23 @@ def writable():
             raise Stop("This is an unattended session (%s is set): docs/agent/ is read-only here. Nothing was changed." % name)
 
 
-def run(args, cwd=None, timeout=20, input=None):
-    """(exit code, what it printed, its errors) of a command. One that could not be run, ran out of time, or printed
-    bytes that are not text, such as a file name that is not UTF-8, comes back as exit 127 with nothing printed: a
-    caller reads that as it reads any other failure, and none is handed text it could only half read."""
+def run(args, cwd=None, timeout=20, input=None, exact=False):
+    """(exit code, what it printed, its errors) of a command. One that could not be run or ran out of time comes back
+    as exit 127 with nothing printed. Bytes it printed that are not text, such as a file name that is not UTF-8, are
+    read as replacement characters, so that one such name does not cost the caller everything else the command said.
+    With `exact` they make the call a failed one instead, exit 127 with nothing printed. That is for a caller that
+    hands the text back to git or to the file system, writes it into a note or compares it with one, or reports what
+    it could not read as that: it is handed no text it could only half read."""
     try:
-        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, input=input)
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, errors="strict" if exact else "replace",
+                           timeout=timeout, input=input)
     except (OSError, subprocess.TimeoutExpired, UnicodeError) as e:
         return 127, "", str(e)
     return p.returncode, p.stdout, p.stderr
 
 
 def repo_root():
-    code, out, _ = run(["git", "rev-parse", "--show-toplevel"])
+    code, out, _ = run(["git", "rev-parse", "--show-toplevel"], exact=True)
     return out.strip() if code == 0 and out.strip() else None
 
 
@@ -439,7 +442,7 @@ def anchor_of(note):
 
 
 def default_branch(root):
-    code, out, _ = run(["git", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], cwd=root)
+    code, out, _ = run(["git", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], cwd=root, exact=True)
     if code == 0 and out.strip():
         return out.strip()
     # Name the remote-tracking ref in full: a bare `origin/main` would also match a local branch of that name.
@@ -452,7 +455,7 @@ def default_branch(root):
 def pulls_for(root, branch):
     """Pull requests from this repository whose head is this branch, or None when gh cannot say."""
     code, out, _ = run([GH, "pr", "list", "--head", branch, "--state", "all", "--json", "number,state,mergedAt,isCrossRepository",
-                        "--limit", "10"], cwd=root)
+                        "--limit", "10"], cwd=root, exact=True)
     if code != 0:
         return None
     try:
@@ -513,7 +516,7 @@ def verdict(root, note):
     if kind == "pr":
         if not re.fullmatch(r"\d{1,7}", value):
             return "unknown", "the pull request number is not a number"
-        code, out, err = run([GH, "pr", "view", value, "--json", "state,headRefName"], cwd=root)
+        code, out, err = run([GH, "pr", "view", value, "--json", "state,headRefName"], cwd=root, exact=True)
         if code != 0:
             return "unknown", "could not read pull request #%s (%s)" % (value, one_line(err or out, 90) or "gh failed")
         try:
@@ -591,7 +594,9 @@ def expiry_of(note):
 
 def archive_note(root, note, status, reason):
     """Closes a note and moves it to archive/. The result depends only on the note and the reason,
-    so the same archive made on two branches merges without a conflict."""
+    so the same archive made on two branches merges without a conflict. Returns (the note's new path from the
+    repository root, warnings): a sealed hand-off is also taken out of this clone's record of its seals, and a record
+    that could not be updated is a warning, never a reason not to archive."""
     base = os.path.join(root, FOLDER)
     os.makedirs(os.path.join(base, "archive"), exist_ok=True)
     target = os.path.join(base, "archive", note["slug"] + ".md")
@@ -618,8 +623,9 @@ def archive_note(root, note, status, reason):
         run(["git", "reset", "-q", "--", rel_from, rel_to], cwd=root)  # leave staging to the user
     else:
         os.rename(note["path"], target)
+    warnings = forget_seal(root, note)
     relink(root, note["path"], target)
-    return rel_to
+    return rel_to, warnings
 
 
 def relink(root, old, new):
@@ -655,7 +661,7 @@ def cmd_reconcile(a):
     if a.apply:
         writable()
     notes = load(root)
-    rows, changed = [], []
+    rows, changed, warnings = [], [], []
     for n in notes:
         if n["folder"] == "status" and n["status"] not in CLOSED:
             state, evidence = verdict(root, n)
@@ -671,10 +677,14 @@ def cmd_reconcile(a):
         label = {"done": "DONE", "open": "OPEN", "unknown": "UNKNOWN", "expired": "EXPIRED"}[state]
         print("%-8s %s — %s" % (label, n["rel"], evidence))
         if a.apply and state in ("done", "expired"):
-            changed.append(archive_note(root, n, "completed" if state == "done" else "expired", evidence))
+            moved, unrecorded = archive_note(root, n, "completed" if state == "done" else "expired", evidence)
+            changed.append(moved)
+            warnings += unrecorded
     if a.apply and changed:
         write_index(root)
         print("\nArchived: %s. MANIFEST.md rebuilt. These changes are not staged or committed." % ", ".join(changed))
+        for w in warnings:
+            print("warning: " + w)
     elif any(s in ("done", "expired") for _, s, _ in rows):
         print("\nDONE and EXPIRED notes can be archived with `reconcile --apply` (interactive sessions only).")
     if any(s == "unknown" for _, s, _ in rows):
@@ -745,7 +755,7 @@ def steering(notes):
 
 
 def current_branch(root):
-    code, out, _ = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root)
+    code, out, _ = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, exact=True)
     return out.strip() if code == 0 else ""
 
 
@@ -1039,7 +1049,7 @@ def map_path(root):
 
 def git_tree(root):
     """What git tracks, from one `git ls-files` call. None when the call fails or its output cannot be decoded."""
-    code, out, _ = run(["git", "ls-files", "-s", "-t", "-z"], cwd=root)
+    code, out, _ = run(["git", "ls-files", "-s", "-t", "-z"], cwd=root, exact=True)
     if code != 0:  # git failed, or a tracked path is not UTF-8
         return None
     tree = {"files": set(), "dirs": set(), "links": set(), "modules": set(), "sparse": False}
@@ -1601,8 +1611,11 @@ def cmd_discard(a):
     if run(["git", "ls-files", "--error-unmatch", rel], cwd=root)[0] == 0:
         raise Stop("%s is tracked by git. Close it with `archive` so its history stays readable." % rel)
     os.remove(note["path"])
+    warnings = forget_seal(root, note)
     write_index(root)
     print("Deleted %s; it was never committed. MANIFEST.md rebuilt." % rel)
+    for w in warnings:
+        print("warning: " + w)
     return 0
 
 
@@ -1623,9 +1636,11 @@ def cmd_archive(a):
         raise Stop("--status must be one of: %s" % ", ".join(CLOSED))
     if SECRET.search(a.reason):
         raise Stop("That reason looks like it contains a credential.")
-    rel = archive_note(root, find_note(root, a.note), a.status, a.reason)
+    rel, warnings = archive_note(root, find_note(root, a.note), a.status, a.reason)
     write_index(root)
     print("Moved to %s as %s; links to it were updated. MANIFEST.md rebuilt. Not staged or committed." % (rel, a.status))
+    for w in warnings:
+        print("warning: " + w)
     return 0
 
 
@@ -1660,7 +1675,7 @@ def work_fingerprint(root):
     """The SHA-256, in hexadecimal, of the uncommitted work outside docs/agent/: of one line for each changed or
     untracked path, the path and what is at it (the blob id of a regular file, `deleted`, or `other`). Or `skipped`,
     when there are more than FINGERPRINT_PATHS paths or git cannot say: a word, so it is never taken for a fingerprint."""
-    code, out, _ = run(["git", "status", "--porcelain", "--no-renames", "-z", "--untracked-files=all"], cwd=root)
+    code, out, _ = run(["git", "status", "--porcelain", "--no-renames", "-z", "--untracked-files=all"], cwd=root, exact=True)
     notes = FOLDER.replace(os.sep, "/") + "/"
     # Each entry is two status letters, a space and the path.
     paths = sorted({entry[3:] for entry in out.split("\0") if len(entry) > 3 and not entry[3:].startswith(notes)})
@@ -1752,7 +1767,7 @@ def handoff_state(root):
 
     def git(what, *args):
         """The lines that one git call printed, or None, with a warning, when it did not exit 0."""
-        code, out, _ = run(["git"] + list(args), cwd=root)
+        code, out, _ = run(["git"] + list(args), cwd=root, exact=True)
         if code == 0:
             return [line for line in out.split("\n") if line]
         warnings.append("`git %s` failed, so the state block says that %s could not be read." % (" ".join(args), what))
@@ -1781,7 +1796,7 @@ def handoff_state(root):
     commit = git("the commit", "log", "-1", "--no-show-signature", "--format=%H %s")
     head = commit[0].partition(" ")[0] if commit else ""
     lines.append(state_line(["- Commit: "] + commit_pieces(commit[0]), withheld) if commit else "- Commit: " + unread)
-    code, upstream, _ = run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=root)
+    code, upstream, _ = run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=root, exact=True)
     apart = git("the upstream", "rev-list", "--left-right", "--count", "@{u}...HEAD") if code == 0 else None
     if code != 0:
         lines.append("- Upstream: none; the branch has no upstream as far as this clone knows")
@@ -1923,7 +1938,7 @@ def seals_path(root):
     """The file this clone records its seals in, below the git directory that every working tree of the clone shares.
     No commit, checkout or merge writes there, so no branch can bring a record with it. None when git does not name
     that directory as one absolute path."""
-    code, out, _ = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root)
+    code, out, _ = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root, exact=True)
     common = out[:-1] if out.endswith("\n") else out
     if code != 0 or "\n" in common or not os.path.isabs(common):
         return None
@@ -1949,29 +1964,55 @@ def note_digest(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+def write_seals(path, seals):
+    """Makes `seals` the record at `path`. It is written whole to a temporary file that then takes the record's place,
+    so `pickup` never reads half of one."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix="seals-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            f.write(json.dumps(seals, indent=1, sort_keys=True) + "\n")
+        os.replace(temporary, path)
+    finally:
+        if os.path.lexists(temporary):  # it did not take the record's place
+            os.remove(temporary)
+
+
 def record_seal(root, rel, path, head):
     """Records in this clone that the hand-off at `path`, which is `rel` from the repository root, was sealed as its
     file is now: the SHA-256 of its bytes, with the commit and the day. Returns why the record could not be written,
-    or "". The record is written whole to a temporary file that then takes its place, so `pickup` never reads half of
-    one."""
+    or ""."""
     record = seals_path(root)
     if not record:
         return "git did not say where its directory is"
     try:
         seals = read_seals(record)
         seals[rel] = {"sha256": note_digest(path), "head": head, "sealed": today()}
-        os.makedirs(os.path.dirname(record), exist_ok=True)
-        handle, temporary = tempfile.mkstemp(dir=os.path.dirname(record), prefix="seals-", suffix=".tmp")
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8") as f:
-                f.write(json.dumps(seals, indent=1, sort_keys=True) + "\n")
-            os.replace(temporary, record)
-        finally:
-            if os.path.lexists(temporary):  # it did not take the record's place
-                os.remove(temporary)
+        write_seals(record, seals)
     except OSError as e:
         return one_line(str(e), 120)
     return ""
+
+
+def forget_seal(root, note):
+    """Takes a hand-off that has left its path, archived or deleted, out of this clone's record of its seals: a file
+    put at that path afterwards, with the sealed bytes or any other, is not the note that was sealed. `note` is the
+    note as `load` gave it before it left. Returns the warnings, one when the record could not be updated: nothing
+    is raised, so nothing stops for it. Only a hand-off is ever sealed, so no other note is looked up."""
+    if note["folder"] != "status":
+        return []
+    rel = "docs/agent/" + note["rel"]
+    record = seals_path(root)
+    seals = read_seals(record)
+    why = "" if record else "git did not say where its directory is"
+    if rel in seals:
+        del seals[rel]
+        try:
+            write_seals(record, seals)
+        except OSError as e:
+            why = one_line(str(e), 120)
+    return ["this clone's record of its seals could not be updated (%s), so it may still hold the seal of %s: `pickup` "
+            "would read a file put back at that path with the same bytes as sealed here." % (why, rel)] if why else []
 
 
 def cmd_handoff(a):
@@ -2112,12 +2153,12 @@ def since_head(root, note, head):
     lines = ["Commits since: %s outside `docs/agent/`" % (count or "none")]
     if count:
         code, out, _ = run(["git", "log", "--no-show-signature", "--max-count=%d" % PICKUP_ROWS, "--format=%h %s",
-                            head + "..HEAD", "--"] + outside, cwd=root)
+                            head + "..HEAD", "--"] + outside, cwd=root, exact=True)
         rows = [row.partition(" ") for row in out.split("\n") if row]
         lines += (listed(["%s %s" % (commit, from_git(subject or "(no subject)")) for commit, _, subject in rows], count)
                   if code == 0 else ["  - could not be read"])
     # Without rename detection, so that a file the note names is listed when it was moved away.
-    code, out, _ = run(["git", "diff", "--name-only", "--no-renames", "-z", head, "HEAD"], cwd=root)
+    code, out, _ = run(["git", "diff", "--name-only", "--no-renames", "-z", head, "HEAD"], cwd=root, exact=True)
     globs, words = handoff_names(note)
     named = [from_git(f) for f in out.split("\0") if f and (f in words or any(fnmatch.fnmatch(f, g) for g in globs))]
     moved = []

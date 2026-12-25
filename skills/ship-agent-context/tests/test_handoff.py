@@ -220,12 +220,14 @@ class Handoffs(Base):
     def touch(self, *parts):
         open(os.path.join(self.repo, *parts), "w").close()
 
-    def git_that_fails(self, command):
-        """A directory to put first on PATH. Its `git` exits 1 for `command` and is the real git for everything else."""
+    def git_that_fails(self, word):
+        """A directory to put first on PATH. Its `git` exits 1 when `word` is one of its arguments, a command or an
+        option, and is the real git for everything else."""
         folder = os.path.join(self.tmp, "bin")
         os.makedirs(folder)
         with open(os.path.join(folder, "git"), "w") as f:
-            f.write('#!/bin/sh\nif [ "$1" = "%s" ]; then exit 1; fi\nexec "%s" "$@"\n' % (command, shutil.which("git")))
+            f.write('#!/bin/sh\nfor given in "$@"; do if [ "$given" = "%s" ]; then exit 1; fi; done\nexec "%s" "$@"\n'
+                    % (word, shutil.which("git")))
         os.chmod(os.path.join(folder, "git"), 0o755)
         return folder
 
@@ -805,12 +807,11 @@ NO_COMMITS = "Commits since: none outside `docs/agent/`"
 SAME_WORK = "Uncommitted work: the same as when the note was written"
 NOT_SEALABLE = "the note would not pass `handoff` as it stands"
 # What `pickup` says of the clone's record of a seal: the line for a note that is as it was sealed, the two reasons to
-# stop, and the advice that follows either of them.
+# stop, and the advice that follows either of them, which is to ask and says nothing of sealing.
 SEALED_HERE = "Seal: the note is as `handoff` left it in this clone on " + TODAY
 NOT_SEALED_HERE = "the note was not sealed in this clone"
 CHANGED_SINCE = "the note was changed after it was sealed here"
-SEAL_ADVICE = ("Tell the user and ask before continuing; or, if this session itself wrote or changed the note, run `handoff` "
-               "on it again.")
+SEAL_ADVICE = "Tell the user and ask before continuing."
 NO_RECORD = "Seal: %s, so nothing here shows that `handoff` wrote it as it stands. %s" % (NOT_SEALED_HERE, SEAL_ADVICE)
 RECORD_DIFFERS = "Seal: %s on %s. %s" % (CHANGED_SINCE, TODAY, SEAL_ADVICE)
 
@@ -1233,6 +1234,16 @@ class Pickup(Pickups):
         self.assertEqual(listed.stdout, path + b"\0")  # which git prints as it is, and which is not text
         self.assertRaises(UnicodeDecodeError, listed.stdout.decode, "utf-8")
 
+    def test_git_output_that_is_not_utf_8_is_read_with_replacement_characters_and_fails_the_call_only_when_asked_for_exact(self):
+        self.commit_a_name_that_is_not_utf_8("src")
+        listing = ["git", "diff", "--name-only", "-z", "HEAD~1", "HEAD"]
+        self.assertEqual(agent_context.run(listing, cwd=self.repo), (0, "src/caf\ufffd.txt\0", ""))
+        code, out, _ = agent_context.run(listing, cwd=self.repo, exact=True)
+        self.assertEqual((code, out), (127, ""))  # a failed call, as when git could not be run
+        # The file is in the index and not on the disk, so it is uncommitted work. A name that is not text cannot be
+        # handed back to git, so that work has no fingerprint.
+        self.assertEqual(agent_context.work_fingerprint(self.repo), "skipped")
+
     def test_says_what_it_could_not_read_after_a_commit_that_touches_a_file_whose_name_is_not_utf_8(self):
         self.sealed()
         self.commit_a_name_that_is_not_utf_8("src")
@@ -1398,6 +1409,90 @@ class SealRecord(Pickups):
         lines = self.pickup()
         self.assertIn(SEALED_HERE, lines)
         self.assertEqual(lines[-2], "Result: ready")
+
+    def test_neither_stop_report_of_the_seal_tells_its_reader_to_run_handoff(self):
+        def told_to_seal(lines):
+            """The sentences of a report that name `handoff` and say to run it, or to do so again."""
+            sentences = [sentence for line in lines for sentence in re.split(r"(?<=[.;:]) ", line)]
+            return [sentence for sentence in sentences if "handoff" in sentence and re.search(r"\b(run|again)\b", sentence)]
+
+        self.assertEqual(len(told_to_seal(["Seal: it was changed. Ask the user; or, if this session changed it, run `handoff` "
+                                           "on it again."])), 1)  # the kind of sentence that is looked for
+        self.sealed()
+        self.rewrite(lambda text: text.replace("- No new dependency.", "- No new dependency.\n- Tabs only."))
+        changed = self.pickup()
+        os.remove(self.record_path())
+        unrecorded = self.pickup()
+        for name, lines, said, why in (("changed since it was sealed here", changed, RECORD_DIFFERS, CHANGED_SINCE),
+                                       ("not sealed in this clone", unrecorded, NO_RECORD, NOT_SEALED_HERE)):
+            with self.subTest(report=name):
+                # What was found, then to tell the user and ask: the report's one line about the seal ends there.
+                self.assertEqual([line for line in lines if line.startswith("Seal:")], [said])
+                self.assertEqual(lines[-2], "Result: stop — " + why)
+                self.assertEqual(told_to_seal(lines), [])
+
+    def test_a_sealed_note_that_is_archived_and_put_back_byte_for_byte_has_no_record_and_stops(self):
+        self.sealed()
+        self.git("add", "docs/agent")
+        self.git("commit", "-qm", "Hand off the delimiter work")
+        sealed = self.digest()
+        self.assertEqual(json.loads(self.record())["docs/agent/status/delimiter.md"]["sha256"], sealed)
+        self.assertEqual(self.pickup()[-2], "Result: ready")
+        self.ok("archive", "delimiter", "--status", "completed", "--reason", "The export shipped in 2.4.")
+        self.assertFalse(os.path.exists(self.path("status", "delimiter.md")))
+        # The commit still holds the note as it was sealed, and git puts those bytes back at the path they were sealed at.
+        self.git("checkout", "-q", "HEAD", "--", "docs/agent/status/delimiter.md")
+        self.assertEqual(self.digest(), sealed)
+        lines = self.pickup("docs/agent/status/delimiter.md")
+        self.assertEqual(lines[0], "Hand-off: docs/agent/status/delimiter.md — Delimiter option for the export")
+        self.assertIn(NO_RECORD, lines)
+        self.assertEqual(lines[-2], "Result: stop — " + NOT_SEALED_HERE)  # the one reason: nothing else is against the note
+        self.assertEqual(json.loads(self.record()), {})  # the record did not outlive the note
+        self.assertEqual(os.listdir(os.path.dirname(self.record_path())), ["seals.json"])
+
+    def test_reconcile_and_discard_take_a_note_out_of_the_record_and_leave_the_others_in_it(self):
+        with open(os.path.join(self.repo, ".git", "gh-prs.json"), "w") as f:
+            json.dump({"7": {"state": "MERGED", "headRefName": "feature/x", "title": "x"}}, f)
+        self.sealed(done_when="pr:7")
+        self.ok("new", "status", "quoting", "--title", "Quoting in the export", "--body-file", "-", input=body())
+        self.seal("quoting")
+        with open(self.path("status", "quoting.md"), "rb") as f:
+            quoting = f.read()
+        self.assertEqual(sorted(json.loads(self.record())), ["docs/agent/status/delimiter.md", "docs/agent/status/quoting.md"])
+        out = self.ok("reconcile", "--apply")
+        self.assertIn("Archived: docs/agent/archive/delimiter.md.", out)
+        self.assertNotIn("warning:", out)
+        self.assertEqual(list(json.loads(self.record())), ["docs/agent/status/quoting.md"])
+        self.assertEqual(self.pickup("quoting")[-2], "Result: ready")  # the other note's seal stands
+        out = self.ok("discard", "quoting")  # it was never committed
+        self.assertIn("Deleted docs/agent/status/quoting.md", out)
+        self.assertNotIn("warning:", out)
+        self.assertEqual(json.loads(self.record()), {})
+        with open(self.path("status", "quoting.md"), "wb") as f:
+            f.write(quoting)
+        lines = self.pickup("quoting")
+        self.assertIn(NO_RECORD, lines)
+        self.assertEqual(lines[-2], "Result: stop — " + NOT_SEALED_HERE)
+
+    def test_archive_still_archives_and_warns_when_the_record_cannot_be_updated(self):
+        self.sealed()
+        self.ok("new", "decision", "tabs", "--title", "Tabs are the delimiter")
+        before = self.record()
+        no_record = {"PATH": self.git_that_fails("--git-common-dir") + os.pathsep + self.env["PATH"]}  # git names no directory
+        out = self.ok("archive", "delimiter", "--status", "completed", "--reason", "The export shipped in 2.4.", env=no_record)
+        self.assertEqual(out.splitlines()[0], "Moved to docs/agent/archive/delimiter.md as completed; links to it were updated. "
+                                              "MANIFEST.md rebuilt. Not staged or committed.")
+        self.assertEqual(len(out.splitlines()), 2, out)
+        self.assertRegex(out.splitlines()[1], r"^warning: this clone's record of its seals could not be updated \(.+\), so it may "
+                                              r"still hold the seal of docs/agent/status/delimiter\.md: ")
+        self.assertFalse(os.path.exists(self.path("status", "delimiter.md")))
+        self.assertIn("\nstatus: completed\n", self.read("archive", "delimiter.md"))
+        self.assertNotIn("delimiter.md", self.read("MANIFEST.md"))  # the index was rebuilt without the note
+        self.assertEqual(self.record(), before)
+        # Only a hand-off is ever sealed: a note of another kind is archived with no word about the record.
+        out = self.ok("archive", "tabs", "--status", "superseded", "--reason", "Commas after all.", env=no_record)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertNotIn("warning:", out)
 
     def test_pickup_leaves_the_records_bytes_unchanged_and_makes_no_record(self):
         self.write_handoff()

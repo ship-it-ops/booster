@@ -383,6 +383,30 @@ class Digest(Base):
         self.assertIn("Never push or publish without asking first  [closed on this branch only (the file was deleted). If you did not see the user ask", out)
         self.assertIn("Use pnpm, not npm or yarn  [closed on this branch only (its status was changed)", out)
 
+    def test_a_rule_deleted_on_a_branch_that_adds_a_name_that_is_not_utf_8_is_still_shown_as_closed_here_only(self):
+        self.git("checkout", "-q", "-b", "feature/x")
+        self.assertEqual(self.git("rm", "-q", "docs/agent/instructions/ask-before-pushing.md").returncode, 0)
+        # A rule whose file name is Latin-1, and so is not UTF-8. It goes into the index and never onto the disk, which
+        # may refuse such a name.
+        path = b"docs/agent/instructions/caf\xe9.md"
+        blob = self.git("rev-parse", "HEAD:docs/agent/instructions/use-pnpm.md").stdout.strip().encode("ascii")
+        added = subprocess.run([b"git", b"update-index", b"--add", b"--cacheinfo", b"100644," + blob + b"," + path],
+                               cwd=self.repo, capture_output=True)
+        self.assertEqual(added.returncode, 0, added.stderr)
+        committed = self.git("-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-qm", "Drop a rule, add another")
+        self.assertEqual(committed.returncode, 0, committed.stderr)
+        # git prints the name as it is, which is not text, in both lists the digest compares with the default branch.
+        base = self.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").stdout.strip() or "origin/main"
+        for listing in (["diff", "--name-only", "-z", base + "...HEAD"], ["status", "--porcelain", "-z"]):
+            listed = subprocess.run(["git"] + listing + ["--", "docs/agent/instructions"], cwd=self.repo, capture_output=True)
+            self.assertIn(path + b"\0", listed.stdout, listing)
+            self.assertRaises(UnicodeDecodeError, listed.stdout.decode, "utf-8")
+        out = self.ok("digest")
+        self.assertIn("Never push or publish without asking first  [closed on this branch only (the file was deleted). "
+                      "If you did not see the user ask for that, it is still in force]", out)
+        self.assertNotIn("Could not compare with the default branch", out)
+        self.assertNotIn("Use pnpm, not npm or yarn  [", out)  # a rule this branch left alone carries no mark
+
     def test_points_at_the_handoff_for_the_current_branch_and_at_uncommitted_notes(self):
         self.git("checkout", "-q", "feature/export-v2")
         self.write("decisions/x.md", "---\ntype: decision\nstatus: active\n---\n\n# X\n")
