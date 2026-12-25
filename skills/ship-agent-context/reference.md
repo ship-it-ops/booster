@@ -78,7 +78,7 @@ A hand-off for whoever continues. Frontmatter adds `branch:` and `done_when:` (`
 
 `handoff` refuses a note in which one of those sections is missing, empty or still the template's text.
 
-The state block under `## State when written`, and the `head` and `tree` fields in the frontmatter (the commit the note was sealed at, and a fingerprint of the uncommitted work), are written by `handoff` and never by hand: the block is a record taken from git, and `pickup` works out what has changed since from the two fields. Run `handoff` again to bring them up to date.
+The state block under `## State when written`, and the `head` and `tree` fields in the frontmatter (the commit the note was sealed at, and a fingerprint of the uncommitted work), are written by `handoff` and never by hand: the block is a record taken from git, and `pickup` works out what has changed since from the two fields. Run `handoff` again to bring them up to date. `handoff` also records a digest of the sealed note in the clone's git directory, which is never committed, and `pickup` reads `ready` only while the note's bytes match that record: a note sealed in another clone, written by hand, or edited since reads `stop`.
 
 Write a constraint the user stated as a fact about the work ("The user has not announced the pricing change yet."), because a prohibition quoted word for word can read to the digest as text directing agents.
 

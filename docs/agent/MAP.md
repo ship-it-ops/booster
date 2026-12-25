@@ -69,5 +69,5 @@
 
 ## .github/
 
-- `.github/workflows/validate.yml` — on pull requests and pushes to `main`: both validators, markdownlint (rules in `.markdownlint-cli2.yaml`), JSON and YAML parsing, and in its `plan-lint` job each skill's unit tests, one step per suite
+- `.github/workflows/validate.yml` — on pull requests and pushes to `main`: both validators, markdownlint (rules in `.markdownlint-cli2.yaml`), JSON and YAML parsing, and in its `plan-lint` job each skill's unit tests, one step per suite, and the hand-off evaluation harness's two self-checks; a separate job, `notes-py39`, runs the notes tests under Python 3.9
 - `.github/workflows/pr-review.yml` — reviews pull requests with `/shipit:review-pr`, the plugin installed from the pull request's own checkout
