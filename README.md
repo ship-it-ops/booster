@@ -50,6 +50,15 @@ npx skills add ship-it-ops/booster --skill ship-agent-context
 
 The two are independent. Use the in-repo one for what should travel with a repository and its branches, and the Obsidian one for what should travel with you across repositories. When a repository has `docs/agent/`, the Obsidian skill writes nothing about that repository.
 
+### ship-handoff — hand work to the next agent
+
+One checked note that lets another agent, or you in a later session, continue this session's work without the conversation that produced it. It comes with the `shipit` plugin.
+
+- **`/shipit:handoff` writes the note and prints what to paste** — One note under `docs/agent/status/` holds what the code and the git history cannot show: the goal, what is done with its evidence, what is left in order, what you asked for and what nobody verified. A script fills in the repository state from git, refuses a weak note, and prints the exact `/shipit:pickup` line for the next agent, with a plain paragraph for an agent without the plugin
+- **`/shipit:pickup` checks before continuing** — It compares the note with the repository first: the branch, the commits and the uncommitted work since the note was sealed, whether the work is already finished, and any text that reads as an order. The result is `ready`, `moved` or `stop`, and the note is a colleague's record that grants no permission
+- **Never commits** — It never stages, commits or pushes. Until you commit the note, only an agent in the same working tree can see it
+- **The same folder** — A hand-off is a `ship-agent-context` status note in the same `docs/agent/` folder, written and checked by the same script, so the session-start digest lists it and it is archived when the work lands
+
 ## Code-Quality Skills
 
 Production-quality review and engineering-practice skills, migrated here from the former `ship-it-ops/ship-code` marketplace and shipped together in the one `shipit` plugin. They compose: `ship-reviewed-prs` and `ship-execute` load the others for depth when they are installed (security → `ship-secure-code`, infra → `ship-devops`, restructuring and code quality → `ship-clean-code`, tests → `ship-tested-code`).
@@ -66,10 +75,10 @@ Production-quality review and engineering-practice skills, migrated here from th
 | **ship-vuln-fix** | Fixing them: applies the mechanical fixes (a lock-file update in range, a minimal bump, the parent), checks what each change brings with it before anything is installed, and proves closure with the same scan and the tests; major upgrades and new install scripts are advised, not applied; never forces, never hides a finding, never touches uncommitted work |
 
 ```bash
-/plugin install shipit@booster   # every skill above, plus ship-agent-context, ship-better-plans and ship-execute
+/plugin install shipit@booster   # every skill above, plus ship-agent-context, ship-handoff, ship-better-plans and ship-execute
 ```
 
-One plugin holds all of them, so each skill is `/shipit:<skill>` (`/shipit:ship-clean-code`, `/shipit:ship-secure-code`, ...). It also adds four commands: `/shipit:plan`, `/shipit:build`, `/shipit:review-pr` and `/shipit:notes`.
+One plugin holds all of them, so each skill is `/shipit:<skill>` (`/shipit:ship-clean-code`, `/shipit:ship-secure-code`, ...). It also adds six commands: `/shipit:plan`, `/shipit:build`, `/shipit:review-pr`, `/shipit:notes`, `/shipit:handoff` and `/shipit:pickup`.
 
 > **Upgrading from the per-skill plugins** (`ship-clean-code@booster`, `ship-reviewed-prs@booster`, ...): those eleven plugins are gone. Uninstall them, run `/plugin marketplace update booster`, and install `shipit@booster`. Skill names are unchanged, so `/ship-clean-code:ship-clean-code` is now `/shipit:ship-clean-code`, and the command `/ship-reviewed-prs:review-pr` is now `/shipit:review-pr`; and CI that names a plugin or command needs the new names. Files the skills read in your repository keep their names (`.claude/ship-reviewed-prs.json`, the review markers, the `.git/ship-execute/` ledger).
 

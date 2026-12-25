@@ -33,6 +33,7 @@
 - `skills/obsidian-knowledge-graph/scripts/vault.py#FOLDERS` — the notes script for `<vault>/_ai/`; `FOLDERS` maps a note type to its folder
 - `skills/ship-*-code/` — clean, tested, debugged, secure: text-only skills with no script; `lang-*.md` holds the per-language notes
 - `skills/ship-devops/` — text-only like those four, with notes per platform: `ci-github-actions.md`, `container-docker.md`, `k8s.md`, `iac-terraform.md`
+- `skills/ship-handoff/` — a text-only skill that writes and picks up hand-offs through the notes script's `handoff` and `pickup` commands
 
 ## skills/ship-agent-context/
 
@@ -45,9 +46,9 @@
 
 ## plugins/
 
-- `plugins/shipit/` — the plugin that wraps the eleven `ship-*` skills, each invoked as `/shipit:<skill>`
+- `plugins/shipit/` — the plugin that wraps the twelve `ship-*` skills, each invoked as `/shipit:<skill>`
 - `plugins/shipit/skills/` — a real directory per skill, holding one symlink per top-level entry of `skills/<skill>/`; a new entry in a skill needs its symlink here
-- `plugins/shipit/commands/` — `/shipit:plan`, `build`, `review-pr` and `notes`: short prompts that hand over to a skill
+- `plugins/shipit/commands/` — `/shipit:plan`, `build`, `review-pr`, `notes`, `handoff` and `pickup`: short prompts that hand over to a skill
 - `plugins/shipit/hooks/hooks.json` — the SessionStart hook, which runs `agent_context.py digest`
 - `plugins/obsidian-knowledge-graph/` — the second plugin, same layout: wraps the one skill of that name; its hook runs `vault.py digest`
 - `plugins/*/.claude-plugin/plugin.json` — a plugin's name and version; `.claude-plugin/marketplace.json` repeats both, and the validator fails when they differ
