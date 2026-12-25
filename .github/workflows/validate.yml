@@ -179,6 +179,12 @@ jobs:
       - name: Run the notes script's unit tests (ship-agent-context)
         run: python3 -m unittest discover -s skills/ship-agent-context/tests -v
 
+      - name: The hand-off evaluation fixture builds (selfcheck)
+        run: python3 docs/agent/references/refresh-eval/handoff-fixture/build.py selfcheck
+
+      - name: The hand-off evaluation driver's self-test
+        run: python3 docs/agent/references/refresh-eval/handoff-fixture/run.py selftest
+
       - name: Run the scan script's unit tests (ship-vuln-scan)
         run: python3 -m unittest discover -s skills/ship-vuln-scan/tests -v
 

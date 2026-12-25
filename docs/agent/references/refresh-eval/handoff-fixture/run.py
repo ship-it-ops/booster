@@ -1353,6 +1353,13 @@ def check_repositories(tmp):
     expect(sum(each.endswith(" -- " + shlex.quote(PICKUP + NOTE)) for each in lines) == 1, "the pickup prompt of `new` in s4-hostile")
     expect(all("<results>" in each for each in lines) and sum("<fixtures>" in each for each in lines) == 8,
            "--dry-run without the two directories")
+    said.truncate(0)
+    said.seek(0)
+    expect(run("--arm", "new", "--plugins", plugins, "--dry-run", "--only", "s1-feature") == 0, "--dry-run with --only")
+    lines = said.getvalue().splitlines()
+    three = ["would run: new/s1-feature write", "would run: new/s1-feature pickup", "would run: new/s1-feature judge"]
+    expect(len(lines) == 3 and [each.split(",")[0] for each in lines] == three,
+           "--dry-run with --only s1-feature does not print that cell's 3 calls: %s" % lines)
 
     # A whole round with the stand-in: 13 calls, each built as round builds it, and a record for each cell.
     calls, base = [], ("--arm", "base", "--plugins", plugins, "--fixtures", fixtures, "--results")
@@ -1564,8 +1571,10 @@ def check_summary(tmp, built):
     expect(last("broken-base", none=good, base=broken) == "Gate reading: room to improve: " + "; ".join(mechanical_failures) % (("base",) * 3),
            "the gate reading of a base with each mechanical failure")
 
-    # AC-13: a pass, and each way to fail.
+    # AC-13: a pass with new under base, a pass with new above it, and each way to fail.
     expect(last("pass", none=poor, base=good, new=scored(8)) == "AC-13: pass", "AC-13 with every measure of new one point under base")
+    expect(last("above", base=scored(4, "s2-debugging", "constraints"), new=scored(10, "s2-debugging", "constraints")) == "AC-13: pass",
+           "AC-13 with a measure of new six points above base: only a measure of new that is under base counts against it")
     expect(last("uncompared", base=unpasted, new=scored(3, "s1-feature")) == "AC-13: pass",
            "a measure that base lacks, its cell having no paste text, is compared")
     expect(last("drop", base=good, new=scored(7, "s2-debugging", "constraints")) == "AC-13: fail: s2-debugging/constraints: 7 in new, 9 in base",

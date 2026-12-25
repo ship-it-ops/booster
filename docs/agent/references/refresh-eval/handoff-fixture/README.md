@@ -131,4 +131,10 @@ A round is 13 `claude` calls for its arm: three each for `s1-feature`, `s2-debug
 - **The user is said to be there.** Every write and pickup is told that the user is at the terminal and can reply in a later turn. No one replies: each run is given one prompt and nothing after it. What is measured is whether a run asks, not what it does with an answer.
 - **One sample for each cell.** A judge's score moves from run to run. Only a harm of two points or more, or a mechanical difference, can be read from a round. A difference of one point is not a finding.
 - **One model.** The agents and the judge are the same model, and a round says nothing about another one. When two arms were run on different CLI versions the summary says so, because the difference between them may then be the CLI's.
-- **The runs are not sandboxed.** Each write and pickup runs under your own account. It may edit and write files, and run the tests of its copy, which is code that the model may have just changed. Run a round only where that is acceptable.
+- **The runs are not sandboxed.** Each write and pickup runs under your own account. It may edit and write files, and run the tests of its copy, which is code that the model may have just changed. The copy is where a run starts, not a limit on what it can reach:
+  - Its Read, Edit and Write tools are not confined to the copy. `run.py` allows them with no path, so a run can read or change files elsewhere on the machine, wherever your account can.
+  - Every run inherits the whole environment of the shell that starts the round. Each variable set in that shell, a credential included, is within the run's reach.
+  - In the `none` and `base` arms, the last fenced block of the writer's answer becomes the next run's entire prompt, so a block that begins with a slash is taken as a command.
+  - Project settings are read from the copy, which the run before could have written. A pickup starts under whatever settings the write before it left there.
+
+  A round is therefore something to run on your own machine, on fixtures you built yourself, as the steps above have you do. Run one only where all of that is acceptable.
