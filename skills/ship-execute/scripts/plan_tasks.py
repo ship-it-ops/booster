@@ -126,8 +126,14 @@ def mask_fences(lines: list[str]) -> list[str]:
     return out
 
 
+# Reading from the left, whichever starts first: a code span (a run of backticks through the next run of the same
+# length) or an HTML comment. A run of backticks with no matching run later matches nothing, so it is ordinary text.
+CODE_SPAN_OR_COMMENT = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--.*?-->", re.S)
+
+
 def strip_comments(text: str) -> str:
-    return re.sub(r"<!--.*?-->", "", text, flags=re.S).strip()
+    """Drop HTML comments, except one quoted in a code span: the plan's author wrote that one for the task agent."""
+    return CODE_SPAN_OR_COMMENT.sub(lambda found: found.group() if found.group(1) else "", text).strip()
 
 
 def parse(plan: Path) -> dict:

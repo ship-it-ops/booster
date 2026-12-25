@@ -254,6 +254,58 @@ class Brief(Base):
         self.assertEqual(data["tasks"]["T2"]["gate"], "")
         self.assertEqual(data["tasks"]["T2"]["reversibility"], "safe")
 
+    def test_comment_in_single_backticks_in_do_reaches_the_briefing(self):
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** Wrap the README usage section in the marker lines `<!-- usage:start -->` and `<!-- usage:end -->`."))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Wrap the README usage section in the marker lines `<!-- usage:start -->` and `<!-- usage:end -->`.", out)
+
+    def test_comment_in_a_double_backtick_span_with_single_backticks_reaches_the_briefing(self):
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** Start the README usage section with the line ``<!-- usage: `greet` only -->``."))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Start the README usage section with the line ``<!-- usage: `greet` only -->``.", out)
+
+    def test_comment_quoted_in_the_conventions_reaches_the_briefing(self):
+        rule = "- Leave the marker line `<!-- usage:start -->` where it is."
+        repo = Repo(PLAN.replace("- Standard library only.", "- Standard library only.\n" + rule))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T1")
+        self.assertEqual(code, 0, out)
+        self.assertIn(rule, out)
+        self.assertNotIn("template comment", out)
+
+    def test_template_comment_outside_code_is_still_dropped(self):
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** Document `greet` in the README usage section.\n  <!-- say what to build, not how to build it -->\n  Keep `hello a` as the example."))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Document `greet` in the README usage section.", out)
+        self.assertIn("Keep `hello a` as the example.", out)
+        self.assertNotIn("say what to build", out)
+        self.assertNotIn("<!--", out)
+
+    def test_comment_holding_a_code_span_is_dropped_whole(self):
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** Document the helper in the README usage section.\n  <!-- name each function in backticks, as in `usage_example()` -->"))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WHAT TO DO\nDocument the helper in the README usage section.\n\nFILES THIS TASK OWNS", out)
+
+    def test_lone_backtick_before_a_comment_does_not_keep_it(self):
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** Document the helper in the README usage section, where a lone ` opens nothing.\n  <!-- say what to build, not how to build it -->"))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WHAT TO DO\nDocument the helper in the README usage section, where a lone ` opens nothing.\n\nFILES THIS TASK OWNS", out)
+
     def test_gated_task_briefing_says_whether_the_gate_was_passed(self):
         code, out = self.repo.run("brief", "T3")
         self.assertIn("GATE (not yet confirmed): the user confirms the file was archived", out)
