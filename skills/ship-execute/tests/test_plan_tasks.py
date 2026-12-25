@@ -306,6 +306,25 @@ class Brief(Base):
         self.assertEqual(code, 0, out)
         self.assertIn("WHAT TO DO\nDocument the helper in the README usage section, where a lone ` opens nothing.\n\nFILES THIS TASK OWNS", out)
 
+    def test_stray_backtick_in_an_earlier_paragraph_does_not_drop_a_quoted_comment(self):
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** Document the helper in the README usage section, where a lone ` opens nothing.\n\n  Leave the marker line `<!-- usage:start -->` where it is."))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WHAT TO DO\nDocument the helper in the README usage section, where a lone ` opens nothing.\n  Leave the marker line `<!-- usage:start -->` where it is.\n\nFILES THIS TASK OWNS", out)
+
+    def test_template_comment_between_a_stray_backtick_and_a_later_code_span_is_dropped(self):
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** Document the helper in the README usage section, where a lone ` opens nothing.\n  <!-- say what to build, not how to build it -->\n\n  Keep `hello a` as the example."))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Document the helper in the README usage section, where a lone ` opens nothing.", out)
+        self.assertIn("Keep `hello a` as the example.", out)
+        self.assertNotIn("say what to build", out)
+        self.assertNotIn("<!--", out)
+
     def test_gated_task_briefing_says_whether_the_gate_was_passed(self):
         code, out = self.repo.run("brief", "T3")
         self.assertIn("GATE (not yet confirmed): the user confirms the file was archived", out)
