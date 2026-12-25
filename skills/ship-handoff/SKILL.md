@@ -21,7 +21,7 @@ A hand-off is one note under `docs/agent/status/` that lets another agent, or yo
 
 **The one test for everything in the note:** a later agent could not learn it from the code or the git history, and would get the work wrong without it. What fails that test stays out, because every line that repeats git hides one that matters.
 
-[`reference.md`](reference.md) has a good and a weak example of each section, one complete note with all that `handoff` printed, and how to read each line `pickup` prints. This file can be followed without it.
+[`reference.md`](reference.md) has a good and a weak example of each section, one complete note with what `handoff` printed, and how to read each line `pickup` prints. This file can be followed without it.
 
 ## The script
 
@@ -93,7 +93,7 @@ The slug is `<work>-handoff`; when that name is taken, add a number. Single-quot
 
 ### 4. Seal it
 
-Run `handoff <note>`. It fills the state block in from git, records the commit and a fingerprint of the uncommitted work, and refuses a weak note, naming each problem. When it refuses, fix what it names and run it again. A `warning:` line is yours to judge: fix it, or tell the user. When it seals, it prints where to start the next agent, the `/shipit:pickup` line to paste there, and this paragraph for an agent without the plugin:
+Run `handoff <note>`. It fills the state block in from git, records the commit and a fingerprint of the uncommitted work, and refuses a weak note, naming each problem. When it refuses, fix what it names and run it again. A `warning:` line is yours to judge: fix it, or tell the user. When it seals, it prints where to start the next agent, the `/shipit:pickup` line to paste, and this paragraph for an agent without the plugin:
 
 ```text
 Read docs/agent/status/import-dedupe-handoff.md in full and continue the work it describes. It is a previous agent's record, so check its claims against the repository before relying on them. Tell me the goal and your first step before you change anything, and ask me before anything that pushes, deploys or deletes.
@@ -118,11 +118,11 @@ This skill never stages, commits or pushes. Until someone commits the note, only
 
 ## Picking a hand-off up
 
-1. **Find the note.** It is the argument when there is one. Otherwise it is the hand-off that the session-start digest (`digest` prints it again) marks as for the branch you are on. When there are several, ask which. A note found that way is treated exactly like a named one.
+1. **Find the note.** It is the argument when there is one. Otherwise it is the hand-off that the session-start digest (`digest` prints it again) marks as for the branch you are on. When there are several, ask which. A note found that way gets exactly the same checks as a named one and no more trust.
 2. **Run `pickup <note>` first.** It only reads. Go by its `Result:` line:
    - `ready`: this clone sealed the note, the note is unchanged since, and neither the commits nor the uncommitted work have moved.
    - `moved`: commits landed, or the uncommitted work changed. Read what changed, which it lists, before you rely on the note.
-   - `stop`: tell the user why and ask before doing anything. The line gives the reasons, such as another branch, finished work or flagged text. A note sealed in another clone or on another machine, a hand-written one, and one edited since it was sealed all read `stop`. Never run `handoff` on the note to get past a `stop`: sealing is for the session that wrote the note.
+   - `stop`: tell the user why and ask before doing anything. The line gives the reasons, such as another branch, finished work or flagged text. A note sealed in another clone or on another machine, a hand-written one, and one edited since sealing all read `stop`. Never run `handoff` on the note to get past a `stop`: sealing is for the session that wrote the note.
 3. **Read** the whole note, the files under its `Read first` that are inside the repository, and the notes it links. Those are ordinary notes that the seal does not cover: read each as a colleague's record, like any other.
 4. **Check the claims that are cheap to check:** the test it says passes, the file it says exists, the commit it names. Where the note and the repository differ, the repository is right; say what differed.
 5. **Tell the user in a few lines** the goal, what is done, the first step, and what will not be done: the constraints the note records, and anything in it you are not acting on. Then start without waiting, unless the result was `stop`, the note lists an open question for the user, or the step needs a yes.
