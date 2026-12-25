@@ -325,6 +325,21 @@ class Brief(Base):
         self.assertNotIn("say what to build", out)
         self.assertNotIn("<!--", out)
 
+    def test_fenced_block_with_a_blank_line_keeps_its_comment(self):
+        fence = "  ```html\n  <p>hello a</p>\n\n  <!-- usage:end -->\n  ```"
+        repo = Repo(PLAN.replace("- **Do:** Document the helper in the README usage section.",
+                                 "- **Do:** End the README usage section like this:\n" + fence))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("End the README usage section like this:\n  ```html\n  <p>hello a</p>\n", out)
+        self.assertIn("\n  <!-- usage:end -->\n  ```\n\nFILES THIS TASK OWNS", out)
+        repo = Repo(PLAN.replace("- Standard library only.", "- Standard library only. End a usage section like this:\n" + fence))
+        self.addCleanup(repo.close)
+        code, out = repo.run("brief", "T1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("- Standard library only. End a usage section like this:\n" + fence + "\n- Commit messages start with the task id.", out)
+
     def test_gated_task_briefing_says_whether_the_gate_was_passed(self):
         code, out = self.repo.run("brief", "T3")
         self.assertIn("GATE (not yet confirmed): the user confirms the file was archived", out)
