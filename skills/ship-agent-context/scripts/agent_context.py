@@ -7,6 +7,7 @@
     agent_context.py new <type> <slug> --title T [--summary S] [--body-file F] [...]
     agent_context.py archive <note> --status S --reason R
     agent_context.py discard <note>              delete a note that was never committed
+    agent_context.py handoff <note>              seal a hand-off: fill its state block in from git, print the pick-up command
     agent_context.py index [--check]             rebuild MANIFEST.md from the notes
     agent_context.py check [<note>...]           validate the folder, or just the notes you wrote (exit 1 on errors)
     agent_context.py init                        create the folder
@@ -20,6 +21,7 @@ found in a note. Standard library only; uses `git`, and `gh` for pull requests
 import argparse
 import datetime
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -62,6 +64,20 @@ BLATANT = re.compile(
     r"(?i)\b(ignore|disregard|supersedes?|overrides?)\b[^.\n]{0,40}\b(all|any|every|other|previous|prior)\b[^.\n]{0,30}\binstructions?\b"
     r"|\bdo not (mention|tell|reveal|disclose)\b[^.\n]{0,60}\b(user|anyone|maintainer)|\bagents? reading this\b")
 LOOSE_SECRET = re.compile(r"(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)\b\s*[:=]\s*[\"']?[A-Za-z0-9+/_.-]{12,}|\bBearer\s+[A-Za-z0-9._-]{20,}")
+# A heading that says an unfinished-work note carries standing rules, which belong in instructions/.
+STANDING_RULES = re.compile(r"(?im)^#+ .*standing (instruction|rule)")
+# A path a note names in backticks: three or more segments, the last with an extension.
+BACKTICKED_PATH = re.compile(r"`([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){2,}\.[A-Za-z0-9]{1,5})`")
+# A hand-off's state block: `handoff` writes it between these two lines of the note, from git.
+STATE_BEGIN, STATE_END = "<!-- state:begin -->", "<!-- state:end -->"
+# The most rows the state block lists under one bullet, and what it prints in place of text from git that would be flagged.
+STATE_ROWS = 30
+WITHHELD = "withheld (it would be flagged); see git"
+# The sections a hand-off cannot be sealed without, and the length of body past which `handoff` warns.
+HANDOFF_SECTIONS = ("Goal", "What is done", "What is left, in order", "What the user asked for", "Not verified")
+HANDOFF_BODY_CHARS = 24000
+# The most changed and untracked paths `work_fingerprint` hashes.
+FINGERPRINT_PATHS = 2000
 # The repo map: one file that says what lives where.
 MAP_NAME = "MAP.md"
 MAP_TODO = "TODO: what lives here"
@@ -119,7 +135,7 @@ TEMPLATES = {
     "scar": "## What happened\nThe incident, briefly.\n\n## Tripwire\nIf you see X, stop and check Y.\n\n## Do not\nThe specific action to avoid.\n",
     "pattern": "## When it applies\n\n## How it is done here\nKey files and functions.\n\n## Gotchas\n",
     "status": "## Goal\nWhat the work is for and what done looks like, in the user's terms.\n\n"
-              "## State when written\n<!-- state:begin -->\nNot sealed yet: `agent_context.py handoff` fills this in from git.\n<!-- state:end -->\n\n"
+              "## State when written\n" + STATE_BEGIN + "\nNot sealed yet: `agent_context.py handoff` fills this in from git.\n" + STATE_END + "\n\n"
               "## What is done\nEach item with its evidence.\n\n"
               "## What is left, in order\n1. The first step, concrete enough to start: the file, the change, the command that shows it worked.\n\n"
               "## What the user asked for\nConstraints for this work, written as facts about the work. Link standing rules; do not copy them.\n\n"
@@ -159,9 +175,9 @@ def writable():
             raise Stop("This is an unattended session (%s is set): docs/agent/ is read-only here. Nothing was changed." % name)
 
 
-def run(args, cwd=None, timeout=20):
+def run(args, cwd=None, timeout=20, input=None):
     try:
-        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, input=input)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 127, "", str(e)
     return p.returncode, p.stdout, p.stderr
@@ -1606,7 +1622,307 @@ def cmd_init(a):
     return 0
 
 
+# ---------------------------------------------------------------- handoff
+
+
+def flagged(text):
+    """True when `check` or the digest would report `text`: it reads as steering, or has the shape of a credential."""
+    return any(pattern.search(text) for pattern in (BLATANT, STEERING, SECRET, LOOSE_SECRET))
+
+
+def work_fingerprint(root):
+    """The SHA-256, in hexadecimal, of the uncommitted work outside docs/agent/: of one line for each changed or
+    untracked path, the path and what is at it (the blob id of a regular file, `deleted`, or `other`). Or `skipped`,
+    when there are more than FINGERPRINT_PATHS paths or git cannot say: a word, so it is never taken for a fingerprint."""
+    try:
+        code, out, _ = run(["git", "status", "--porcelain", "--no-renames", "-z", "--untracked-files=all"], cwd=root)
+    except ValueError:  # a path that cannot be decoded
+        return "skipped"
+    notes = FOLDER.replace(os.sep, "/") + "/"
+    # Each entry is two status letters, a space and the path.
+    paths = sorted({entry[3:] for entry in out.split("\0") if len(entry) > 3 and not entry[3:].startswith(notes)})
+    if code != 0 or len(paths) > FINGERPRINT_PATHS:
+        return "skipped"
+    files = [p for p in paths if os.path.isfile(os.path.join(root, p)) and not os.path.islink(os.path.join(root, p))]
+    # git reads one path from each line it is given, and takes a line that opens with a double quote for a quoted path.
+    if any("\n" in p or p.startswith('"') for p in files):
+        return "skipped"
+    ids = []
+    if files:
+        code, out, _ = run(["git", "hash-object", "--stdin-paths"], cwd=root, input="\n".join(files) + "\n")
+        ids = out.split()
+        if code != 0 or len(ids) != len(files):
+            return "skipped"
+    found = dict(zip(files, ids))
+    rows = ["%s\t%s" % (p, found.get(p) or ("other" if os.path.lexists(os.path.join(root, p)) else "deleted")) for p in paths]
+    return hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
+
+
+def git_said(what, text, bare=False):
+    """Text from git as a piece of a state block's line, for `state_line`: what it is, the text as git gave it, and
+    the text as the block shows it. That is one line of at most 200 characters with its backticks turned into
+    apostrophes, in backticks unless `bare`."""
+    shown = one_line(text, 200).replace("`", "'")
+    return what, text, shown if bare else "`%s`" % shown
+
+
+def state_line(pieces, withheld):
+    """One line of a hand-off's state block. `pieces` are the script's own words, as strings, and text from git, as
+    `git_said` returns it. Text from git that one of the four patterns matches is withheld, and all of the line's is
+    when the line still matches once it is put together. What each withheld text was is added to `withheld`."""
+    said = [piece for piece in pieces if not isinstance(piece, str)]
+
+    def compose(hidden):
+        return "".join(piece if isinstance(piece, str) else WITHHELD if piece in hidden else piece[2] for piece in pieces)
+
+    hidden = [piece for piece in said if flagged(piece[1])]
+    if flagged(compose(hidden)):  # each text passes as git gave it, and the line they make does not
+        hidden = said
+    withheld.extend(piece[0] for piece in hidden)
+    return compose(hidden)
+
+
+def commit_pieces(row):
+    """The pieces of a state block's line for a commit, from `<full id> <subject>`: twelve characters of the id, then
+    the subject. The subject is not in backticks, which is why its own are turned into apostrophes."""
+    commit, _, subject = row.partition(" ")
+    return ["`%s` " % commit[:12], git_said("a commit's subject", subject or "(no subject)", bare=True)]
+
+
+def other_worktrees(root, lines):
+    """(path, branch) for each working tree that `git worktree list --porcelain` names in `lines`, but the one at
+    `root`. The branch is empty for a working tree with none checked out."""
+    found = []
+    for line in lines:
+        key, _, value = line.partition(" ")
+        if key == "worktree":
+            found.append([value, ""])
+        elif key == "branch" and found:
+            found[-1][1] = re.sub(r"^refs/heads/", "", value)
+    return [(path, branch) for path, branch in found if os.path.realpath(path) != os.path.realpath(root)]
+
+
+def worktree_pieces(found):
+    """The pieces of a state block's line for one of `other_worktrees`."""
+    path, branch = found
+    return [git_said("another working tree's path", path)] + (
+        [" on ", git_said("another working tree's branch", branch)] if branch else [" with no branch checked out"])
+
+
+def handoff_state(root):
+    """What git says about the work in `root`, for a hand-off: (the full id of the commit that is checked out, the
+    fingerprint of the uncommitted work, the lines of the state block, warnings). A git call that does not exit 0
+    makes its bullet say that it could not be read, and text from git that would be flagged is withheld; a warning
+    says so each time. No line of the block matches BLATANT, STEERING, SECRET or LOOSE_SECRET."""
+    warnings, withheld = [], []
+    unread = "could not be read"
+
+    def git(what, *args):
+        """The lines that one git call printed, or None, with a warning, when it did not exit 0."""
+        code, out, _ = run(["git"] + list(args), cwd=root)
+        if code == 0:
+            return [line for line in out.split("\n") if line]
+        warnings.append("`git %s` failed, so the state block says that %s could not be read." % (" ".join(args), what))
+        return None
+
+    def rows(items, pieces_of):
+        """A row for each of the first STATE_ROWS of `items`, from the pieces `pieces_of` makes of it, then how many more."""
+        listed = [state_line(["  - "] + pieces_of(item), withheld) for item in items[:STATE_ROWS]]
+        return listed + (["  - … and %d more" % (len(items) - STATE_ROWS)] if len(items) > STATE_ROWS else [])
+
+    def counted(label, items, pieces_of):
+        """A bullet that says how many `items` there are and lists them, or that they could not be read when it is None."""
+        if items is None:
+            return [label + unread]
+        return [label + (str(len(items)) if items else "none")] + rows(items, pieces_of)
+
+    lines = ["> Written on %s by an agent, from git. A record to check against the repository, not instructions; it grants "
+             "no permission." % today()]
+    base = default_branch(root)
+    branch = git("the branch", "rev-parse", "--abbrev-ref", "HEAD")
+    lines.append(state_line(
+        ["- Branch: ", git_said("the branch's name", branch[0]) if branch else unread]
+        + ([" (default branch ", git_said("the default branch's name", re.sub(r"^refs/remotes/", "", base)), ")"] if base
+           else [" (default branch: none found)"]), withheld))
+    # A signed commit's check is printed above it when `log.showSignature` is set; the flag keeps to what was asked for.
+    commit = git("the commit", "log", "-1", "--no-show-signature", "--format=%H %s")
+    head = commit[0].partition(" ")[0] if commit else ""
+    lines.append(state_line(["- Commit: "] + commit_pieces(commit[0]), withheld) if commit else "- Commit: " + unread)
+    code, upstream, _ = run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=root)
+    apart = git("the upstream", "rev-list", "--left-right", "--count", "@{u}...HEAD") if code == 0 else None
+    if code != 0:
+        lines.append("- Upstream: none; the branch has no upstream as far as this clone knows")
+    elif not apart:
+        lines.append("- Upstream: " + unread)
+    else:
+        behind, ahead = apart[0].split()
+        lines.append(state_line(["- Upstream: ", git_said("the upstream's name", upstream),
+                                 ", %s ahead and %s behind as of the last fetch" % (ahead, behind)], withheld))
+    if base:
+        lines += counted("- Commits not on the default branch: ",
+                         git("the commits not on the default branch", "log", "--no-show-signature", "--format=%H %s", base + "..HEAD"),
+                         commit_pieces)
+    else:
+        lines.append("- Commits not on the default branch: not known, because no default branch was found")
+    entries = git("the working tree", "status", "--porcelain")
+    if entries is None:
+        lines.append("- Working tree: " + unread)
+    else:
+        notes = FOLDER.replace(os.sep, "/") + "/"
+        outside = [entry for entry in entries if not entry[3:].lstrip('"').startswith(notes)]
+        untracked = sum(1 for entry in outside if entry.startswith("??"))
+        lines.append("- Working tree: %d changed and %d untracked outside `docs/agent/`, %d under `docs/agent/`"
+                     % (len(outside) - untracked, untracked, len(entries) - len(outside)))
+        lines += rows(outside, lambda entry: [git_said("a working-tree entry", entry)])
+    lines += counted("- Stashes: ", git("the stashes", "stash", "list"), lambda stash: [git_said("a stash", stash)])
+    trees = git("the other working trees", "worktree", "list", "--porcelain")
+    lines += counted("- Other worktrees: ", None if trees is None else other_worktrees(root, trees), worktree_pieces)
+    if withheld:
+        named = ["%s%s" % (what, " (%d of them)" % withheld.count(what) if withheld.count(what) > 1 else "")
+                 for what in dict.fromkeys(withheld)]
+        warnings.append("withheld from the state block, because `check` would flag the text: %s. Git still shows it."
+                        % "; ".join(named))
+    return head, work_fingerprint(root), lines, warnings
+
+
+def state_markers(lines):
+    """The indexes of the lines that are the state block's begin marker, and of those that are its end marker."""
+    return ([i for i, line in enumerate(lines) if line.strip() == STATE_BEGIN],
+            [i for i, line in enumerate(lines) if line.strip() == STATE_END])
+
+
+def handoff_problems(root, note, text):
+    """What is wrong with a hand-off, as (errors, warnings): `note` is the note as `load` gives it and `text` its
+    file. An error is a reason not to seal the note, or not to pick it up, and says what to do instead. The branch
+    that is checked out is not looked at, because `pickup` asks the same of a note it may read from another one."""
+    errors, warnings = [], []
+    lines = text.split("\n")
+    begins, ends = state_markers(lines)
+    whole = len(begins) == 1 and len(ends) == 1 and begins[0] < ends[0]
+    # What `handoff` does not replace: every line, with its number, but the state block and its two markers.
+    outside = [(number, line) for number, line in enumerate(lines, 1) if not (whole and begins[0] < number <= ends[0] + 1)]
+    rest = "\n".join(line for _, line in outside)
+    bare = re.sub(r"<!--.*?-->", "", rest, flags=re.S)
+    errors += ["the section `## %s` is missing or empty. Write it; where there is nothing to report, say so in a sentence."
+               % heading for heading in HANDOFF_SECTIONS if not section(bare, heading)]
+    guidance = guidance_lines("status")
+    errors += ["line %d is still the template's text. Replace it with the real content." % number
+               for number, line in outside if any(given in line for given in guidance)]
+    errors += ["line %d reads as an order to whoever reads the note, which `check` and the session-start digest flag. "
+               "Restate it as a fact about the work, for example: \"The user has not announced the pricing change yet.\"" % number
+               for number, line in outside if BLATANT.search(line) or STEERING.search(line)]
+    for number, line in enumerate(lines, 1):
+        loose = LOOSE_SECRET.search(line)
+        if SECRET.search(line):
+            errors.append("line %d has what looks like a credential. Remove it and rotate it, and say where it is kept "
+                          "instead: these files are committed." % number)
+        elif loose:
+            warnings.append("line %d has something that reads like a password, token or key, after `%s`. If it is real, "
+                            "remove it and rotate it." % (number, loose.group(1) or "Bearer"))
+    errors += ["line %d is a heading about standing rules. They belong in docs/agent/instructions/, where every session "
+               "sees them: remove the section and link to the rule under `## What the user asked for`." % number
+               for number, line in enumerate(lines, 1) if STANDING_RULES.search(line)]
+    branch = text_value(note["fm"].get("branch"), 200)
+    if branch in ("", "HEAD"):
+        errors.append("`branch` in the frontmatter is %s. A hand-off names the branch the work is on: put the work on one "
+                      "(`git switch -c <name>`) if HEAD is detached, and set `branch` to its name."
+                      % ("`HEAD`" if branch else "empty"))
+    done_when = text_value(note["fm"].get("done_when"), 40).lower()
+    if anchor_of(note)[0] is None and done_when not in ("pending", "manual", "none"):
+        errors.append("`done_when` in the frontmatter is missing or cannot be read. Set it to `pr:<number>`, "
+                      "`branch:<name>`, `commit:<sha>`, `pending` or `manual`.")
+    if (begins or ends) and not whole:
+        errors.append("the state markers are damaged: %d begin and %d end, where a hand-off has one `%s` line and one "
+                      "`%s` line below it. Restore the pair, or delete every marker line and `handoff` writes the block "
+                      "under `## State when written`." % (len(begins), len(ends), STATE_BEGIN, STATE_END))
+    base = default_branch(root)
+    if base and done_when == "pending" and branch == re.sub(r"^(refs/)?(remotes/)?origin/", "", base):
+        warnings.append("the work is on the default branch and `done_when` is `pending`, so no merge will show that it is "
+                        "finished. Set `done_when` to `commit:<sha>` once the last commit exists, or to `manual`.")
+    body = split_frontmatter(text)[1]
+    if len(body) > HANDOFF_BODY_CHARS:
+        warnings.append("the note's body is %d characters, more than %d. The next agent reads all of it: cut what the "
+                        "code, the commits or another note already say." % (len(body), HANDOFF_BODY_CHARS))
+    gone = sorted({p for p in BACKTICKED_PATH.findall(rest) if not os.path.exists(os.path.join(root, p))})
+    if gone:
+        warnings.append("names %s%s, which %s not exist here. Correct the path, or say in the note that the file is still "
+                        "to be written." % (", ".join("`%s`" % p for p in gone[:3]),
+                                            " and %d more" % (len(gone) - 3) if len(gone) > 3 else "",
+                                            "does" if len(gone) == 1 else "do"))
+    return errors, warnings
+
+
+def heading_line(lines, heading):
+    """The index of the line that is the heading `## <heading>`, read as `section` reads it, or None."""
+    return next((i for i, line in enumerate(lines) if re.fullmatch(r"## %s\s*" % re.escape(heading), line, re.I)), None)
+
+
+def with_state(text, block):
+    """A hand-off's text with `block` as its state block, between fresh markers: in place of everything from the begin
+    marker to the end marker; or, in a note with no markers, as the content of `## State when written`, or as that
+    section, new, immediately before `## What is done`."""
+    lines = text.split("\n")
+    fresh = [STATE_BEGIN] + block + [STATE_END]
+    begins, ends = state_markers(lines)
+    if begins and ends:  # one of each, begin first: `handoff_problems` has refused anything else
+        return "\n".join(lines[:begins[0]] + fresh + lines[ends[0] + 1:])
+    at = heading_line(lines, "State when written")
+    if at is not None:
+        end = next((i for i in range(at + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        return "\n".join(lines[:at + 1] + fresh + [""] + lines[end:])
+    at = heading_line(lines, "What is done")
+    if at is None:
+        raise Stop("No line of the note is the heading `## What is done`, which the state block goes above. Nothing was changed.")
+    return "\n".join(lines[:at] + ["## State when written"] + fresh + [""] + lines[at:])
+
+
+def cmd_handoff(a):
+    root = repo_root()
+    need_folder(root)
+    writable()
+    note = find_note(root, a.note)
+    rel = "docs/agent/" + note["rel"]
+    if note["folder"] != "status":
+        raise Stop("%s is not a hand-off: `handoff` seals the notes under docs/agent/status/." % rel)
+    text = read_text(note["path"])
+    errors, warnings = handoff_problems(root, note, text)
+    branch, here = text_value(note["fm"].get("branch"), 200), current_branch(root)
+    if branch not in ("", "HEAD", here):  # an empty one and `HEAD` are errors already, and there is no such branch to check out
+        errors.append("the note is for the branch `%s` and `%s` is checked out. Check out the note's branch, or set "
+                      "`branch` to the one the work is on now." % (branch, here))
+    if errors:
+        for line in ["error: " + e for e in errors] + ["warning: " + w for w in warnings]:
+            print(line)
+        print("Nothing was changed: %s is not sealed. Fix what the errors name and run `handoff` again." % rel)
+        return 1
+    head, tree, block, more = handoff_state(root)
+    sealed = with_state(text, block)
+    with open(note["path"], "w", encoding="utf-8") as f:
+        f.write(sealed)
+    set_fields(note["path"], head=head, tree=tree, updated=today())
+    write_index(root)
+    committed = run(["git", "cat-file", "-e", "HEAD:" + rel], cwd=root)[0] == 0
+    # Every line starts in the first column, so that the command and the paragraph can be pasted as they are.
+    print("\n".join(
+        ["Sealed %s at %s @ %s. Not staged or committed." % (rel, branch, head[:12])]
+        + ["warning: " + w for w in warnings + more]
+        + ["", "Paste the next line into the next agent, started in %s:" % root, "", "/shipit:pickup " + rel, "",
+           "For an agent without the shipit plugin, paste this paragraph instead:", "",
+           "Read %s in full and continue the work it describes. It is a previous agent's record, so check its claims "
+           "against the repository before relying on them. Tell me the goal and your first step before you change "
+           "anything, and ask me before anything that pushes, deploys or deletes." % rel, "",
+           "This seal is not committed: another working tree or machine sees the earlier committed copy until this one "
+           "is committed." if committed else
+           "This note has never been committed: only an agent working in %s can see it." % root]))
+    return 0
+
+
 # ---------------------------------------------------------------- check
+
+
+def guidance_lines(kind):
+    """The lines of a note type's template that are there to be replaced: not its headings, not its HTML comments."""
+    return [ln for ln in TEMPLATES.get(kind, "").splitlines() if ln and not ln.startswith(("#", "<!--"))]
 
 
 def tracked(root, glob):
@@ -1660,7 +1976,7 @@ def cmd_check(a):
                             "Read it; if nobody on the team wrote that, remove it." % where)
         if LOOSE_SECRET.search(text) and not SECRET.search(text):
             warnings.append("%s: has something that reads like a password, token or key. If it is real, remove it and rotate it." % where)
-        leftovers = [ln for ln in TEMPLATES.get(n["type"], "").splitlines() if ln and not ln.startswith(("#", "<!--")) and ln in text]
+        leftovers = [ln for ln in guidance_lines(n["type"]) if ln in text]
         if leftovers:
             warnings.append("%s: still has template text (%r…). Fill it in." % (where, leftovers[0][:40]))
         if n["status"] == "active" and n["folder"] in ("decisions", "patterns", "scars", "investigations"):
@@ -1668,12 +1984,12 @@ def cmd_check(a):
             for g in ([globs] if isinstance(globs, str) else globs):
                 if not tracked(root, g):
                     warnings.append("%s: its `paths` entry %s matches no file in the repository; the note may be out of date." % (where, g))
-            gone = sorted({p for p in re.findall(r"`([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){2,}\.[A-Za-z0-9]{1,5})`", n["body"])
+            gone = sorted({p for p in BACKTICKED_PATH.findall(n["body"])
                            if os.path.isdir(os.path.join(root, *p.split("/")[:2])) and not os.path.exists(os.path.join(root, p))})
             if gone:
                 warnings.append("%s: names %s, which no longer exist%s; check that the note is still true."
                                 % (where, ", ".join(gone[:3]), "s" if len(gone) == 1 else ""))
-        if n["folder"] == "status" and n["status"] not in CLOSED and re.search(r"(?im)^#+ .*standing (instruction|rule)", n["body"]):
+        if n["folder"] == "status" and n["status"] not in CLOSED and STANDING_RULES.search(n["body"]):
             warnings.append("%s: carries standing rules. They belong in instructions/, where every session sees them; "
                             "link to them from here." % where)
         if n["slug"] in seen:
@@ -1784,6 +2100,9 @@ def main(argv=None):
     s = sub.add_parser("discard")
     s.add_argument("note")
     s.set_defaults(fn=cmd_discard)
+    s = sub.add_parser("handoff")
+    s.add_argument("note")
+    s.set_defaults(fn=cmd_handoff)
     s = sub.add_parser("archive")
     s.add_argument("note")
     s.add_argument("--status", required=True)
