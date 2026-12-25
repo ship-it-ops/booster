@@ -209,12 +209,29 @@ jobs:
             python3 skills/ship-better-plans/scripts/lint_plan.py "$plan" --no-paths
           done
 
+  notes-py39:
+    name: Notes script on Python 3.9
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Use main as the default branch for repositories the tests create
+        run: git config --global init.defaultBranch main
+
+      - name: Run the notes script's unit tests (ship-agent-context)
+        run: python3 -m unittest discover -s skills/ship-agent-context/tests -v
+
   # Summary gate — branch protection can require this single job instead of
   # listing every individual check.
   all:
     name: All checks pass
     if: always()
-    needs: [structure, links, markdown, json, yaml, plugin-symlinks, plan-lint]
+    needs: [structure, links, markdown, json, yaml, plugin-symlinks, plan-lint, notes-py39]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required jobs succeeded
@@ -227,7 +244,8 @@ jobs:
             "${{ needs.json.result }}" \
             "${{ needs.yaml.result }}" \
             "${{ needs.plugin-symlinks.result }}" \
-            "${{ needs.plan-lint.result }}"
+            "${{ needs.plan-lint.result }}" \
+            "${{ needs.notes-py39.result }}"
           do
             if [ "$status" != "success" ]; then
               fail=1
