@@ -763,6 +763,15 @@ def unattended():
     return any(os.environ.get(n, "").lower() not in ("", "0", "false", "no") for n in READONLY_ENV)
 
 
+def encodable(text, stream):
+    """`text` as `stream` can write it. A lone surrogate, which is what Python makes of a byte of a file name that is
+    not UTF-8, becomes a replacement character, and a character the stream's encoding does not have becomes the `?`
+    that encoding writes in its place."""
+    text = re.sub("[\ud800-\udfff]", "\ufffd", text)
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    return text.encode(encoding, "replace").decode(encoding, "replace")
+
+
 def cmd_digest(a):
     root = repo_root()
     if not root or not os.path.isdir(os.path.join(root, FOLDER)):
@@ -773,7 +782,9 @@ def cmd_digest(a):
         text = ("[ship-agent-context] docs/agent/ exists here but its digest failed (%s). Standing instructions may be in "
                 "docs/agent/instructions/: read them before a commit, push or deploy." % one_line(str(e), 120))
     if text:
-        print(text)
+        # Printed as it is, a note's file name that cannot be encoded ends a strict stream's print in a traceback, and
+        # the session gets no digest.
+        print(encodable(text, sys.stdout))
     return 0
 
 

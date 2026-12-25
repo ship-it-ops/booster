@@ -456,6 +456,76 @@ class Digest(Base):
                      "decisions/link Forged line.md (not a regular file)"):
             self.assertEqual(len([line for line in lines if name in line]), 1, name)
 
+    RULES = "Standing instructions the maintainers recorded. One that adds a confirmation, a check or a restriction is"
+    # A file name that is Latin-1 and so is not UTF-8, `caf\xe9`, as Linux hands it to Python: the byte comes as a lone
+    # surrogate, which no encoding can write.
+    UNENCODABLE = "caf\udce9"
+
+    def digest_in_this_process(self, encoding="utf-8"):
+        """Runs `digest` in this process, as the session-start hook runs it, with a standard output that raises on a
+        character `encoding` does not have. Returns (the exit code, the lines printed)."""
+        written = io.BytesIO()
+        out = io.TextIOWrapper(written, encoding=encoding, errors="strict")
+        here = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            with mock.patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(out):
+                code = agent_context.main(["digest"])
+                out.flush()
+        finally:
+            os.chdir(here)
+        return code, written.getvalue().decode(encoding).splitlines()
+
+    def test_a_note_file_name_that_cannot_be_encoded_does_not_cost_the_session_its_digest(self):
+        self.assertRaises(UnicodeEncodeError, self.UNENCODABLE.encode, "utf-8")
+        found = agent_context.load
+
+        def load(root, include_archive=False):
+            """The notes that are there, and a rule with such a name, which this file system may refuse to hold."""
+            rule = {"path": os.path.join(root, "docs", "agent", "instructions", self.UNENCODABLE + ".md"),
+                    "rel": "instructions/%s.md" % self.UNENCODABLE, "folder": "instructions", "slug": self.UNENCODABLE,
+                    "fm": {"type": "instruction", "status": "active"}, "body": "# Tabs in the export\n",
+                    "title": "Tabs in the export", "type": "instruction", "status": "active", "summary": "Tabs in the export"}
+            return found(root, include_archive) + [rule]
+
+        # A stream that is UTF-8 gets a replacement character for the byte, and one that is not gets its own `?`.
+        for encoding, shown in (("utf-8", "caf\ufffd"), ("ascii", "caf?")):
+            with self.subTest(stream=encoding), mock.patch.object(agent_context, "load", load):
+                code, lines = self.digest_in_this_process(encoding)
+                self.assertEqual(code, 0)
+                self.assertIn(self.RULES, lines)
+                self.assertIn("  - Never push or publish without asking first  (instructions/ask-before-pushing.md)", lines)
+                named = [line for line in lines if "Tabs in the export" in line]  # the rule, with its file, on one line
+                self.assertEqual(len(named), 1, lines)
+                self.assertTrue(named[0].startswith("  - Tabs in the export  "), named[0])
+                self.assertTrue(named[0].endswith("(instructions/%s.md)" % shown), named[0])
+        # What stops the digest is said in one line, and that line arrives as well when it holds such a name.
+        failed = OSError("cannot read instructions/%s.md" % self.UNENCODABLE)
+        with mock.patch.object(agent_context, "build_digest", side_effect=failed):
+            code, lines = self.digest_in_this_process()
+        self.assertEqual(code, 0)
+        self.assertEqual(lines, ["[ship-agent-context] docs/agent/ exists here but its digest failed (cannot read "
+                                 "instructions/caf\ufffd.md). Standing instructions may be in docs/agent/instructions/: read "
+                                 "them before a commit, push or deploy."])
+
+    def test_a_rule_in_a_file_whose_name_is_not_utf_8_is_listed_with_the_others(self):
+        # The same name as a real file, where the file system takes any bytes for a name, as those of Linux do.
+        try:
+            with open(os.fsencode(self.path("instructions")) + b"/caf\xe9.md", "wb") as f:
+                f.write(b"---\ntype: instruction\nstatus: active\n---\n\n# Tabs in the export\n")
+        except (OSError, ValueError) as refused:
+            self.skipTest("this file system refuses a file name that is not UTF-8: %s" % refused)
+        if self.UNENCODABLE + ".md" not in os.listdir(self.path("instructions")):
+            self.skipTest("this file system keeps a file name that is not UTF-8 under another name")
+        p = self.run_script("digest")
+        self.assertEqual((p.returncode, p.stderr), (0, ""), p.stdout + p.stderr)
+        lines = p.stdout.splitlines()
+        self.assertIn(self.RULES, lines)
+        self.assertIn("  - Never push or publish without asking first  (instructions/ask-before-pushing.md)", lines)
+        named = [line for line in lines if "Tabs in the export" in line]
+        self.assertEqual(len(named), 1, lines)
+        self.assertTrue(named[0].endswith("(instructions/caf\ufffd.md)"), named[0])
+
 
 class Reconcile(Base):
     def test_verdicts_follow_the_evidence(self):
