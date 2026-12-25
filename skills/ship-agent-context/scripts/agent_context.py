@@ -118,7 +118,12 @@ TEMPLATES = {
                      "## Ruled out\n- What was checked and found not to be the cause.\n\n## Fix\nWhat solved it, or what is proposed.\n",
     "scar": "## What happened\nThe incident, briefly.\n\n## Tripwire\nIf you see X, stop and check Y.\n\n## Do not\nThe specific action to avoid.\n",
     "pattern": "## When it applies\n\n## How it is done here\nKey files and functions.\n\n## Gotchas\n",
-    "status": "## What is done\n\n## What is left, in order\n\n## What the next person needs to know\n",
+    "status": "## Goal\nWhat the work is for and what done looks like, in the user's terms.\n\n"
+              "## State when written\n<!-- state:begin -->\nNot sealed yet: `agent_context.py handoff` fills this in from git.\n<!-- state:end -->\n\n"
+              "## What is done\nEach item with its evidence.\n\n"
+              "## What is left, in order\n1. The first step, concrete enough to start: the file, the change, the command that shows it worked.\n\n"
+              "## What the user asked for\nConstraints for this work, written as facts about the work. Link standing rules; do not copy them.\n\n"
+              "## Not verified\nClaims that were not checked, and anything taken from a summary of the session. `None.` only if everything was checked.\n",
     "instruction": "## Instruction\nThe user's own words, quoted.\n\n## How to apply\nWhen it applies and what to do differently.\n\n## To revoke\nWhat the user can say to turn it off.\n",
     "open-question": "## Context\nWhat is known and why an answer is needed.\n\n## Tried\n\n## Who can answer\n",
     "plan": "## Goal\n\n## Approach\n\n## Status\n",
@@ -1655,7 +1660,7 @@ def cmd_check(a):
                             "Read it; if nobody on the team wrote that, remove it." % where)
         if LOOSE_SECRET.search(text) and not SECRET.search(text):
             warnings.append("%s: has something that reads like a password, token or key. If it is real, remove it and rotate it." % where)
-        leftovers = [ln for ln in TEMPLATES.get(n["type"], "").splitlines() if ln and not ln.startswith("#") and ln in text]
+        leftovers = [ln for ln in TEMPLATES.get(n["type"], "").splitlines() if ln and not ln.startswith(("#", "<!--")) and ln in text]
         if leftovers:
             warnings.append("%s: still has template text (%r…). Fill it in." % (where, leftovers[0][:40]))
         if n["status"] == "active" and n["folder"] in ("decisions", "patterns", "scars", "investigations"):
