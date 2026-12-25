@@ -70,7 +70,17 @@ For a convention you found by reading the code that is not written down anywhere
 
 A hand-off for whoever continues. Frontmatter adds `branch:` and `done_when:` (`pr:123`, `branch:<name>`, `commit:<sha>`, `pending` or `manual`). With `pending`, `reconcile` looks for a pull request from the note's branch and tells you its number, but it never closes the note on that alone, because a branch can carry several pull requests: put the number in `done_when` when that pull request is the whole of the work. `manual` notes are closed by hand.
 
-- **What is done**, **what is left, in order**, **what the next person needs to know**, including what the user said not to do.
+- **Goal**: what the work is for and what done looks like, in the user's terms.
+- **What is done**: each item with its evidence.
+- **What is left, in order**: steps, the first concrete enough to start: the file, the change, the command that shows it worked.
+- **What the user asked for**: the constraints on this work.
+- **Not verified**: claims that were not checked, and anything taken from a summary of the session. `None.` only if everything was checked.
+
+`handoff` refuses a note in which one of those sections is missing, empty or still the template's text.
+
+The state block under `## State when written`, and the `head` and `tree` fields in the frontmatter (the commit the note was sealed at, and a fingerprint of the uncommitted work), are written by `handoff` and never by hand: the block is a record taken from git, and `pickup` works out what has changed since from the two fields. Run `handoff` again to bring them up to date.
+
+Write a constraint the user stated as a fact about the work ("The user has not announced the pricing change yet."), because a prohibition quoted word for word can read to the digest as text directing agents.
 
 Write facts that can go stale as something to check, not as an assertion: "the branch had not been pushed when this was written" is better than "not pushed". No standing rules here: link to the instruction note.
 

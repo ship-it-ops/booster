@@ -8,13 +8,14 @@ description: >
   off"), or when a change is more than a small fix and notes may bear on it.
   Also use to record something a later agent would otherwise have to rediscover
   or get wrong: a decision and what was rejected, a root cause, a trap, work
-  left unfinished at the end of a session, or a standing rule the user states
-  about how agents should work in this repository ("from now on…", "never…",
-  "always…"), and to revoke one. Also use to build or refresh the repo map
-  ("map the repo", or when setting the folder up); the map itself, the file
-  `docs/agent/MAP.md`, is read directly and needs no skill. In a repository
-  without the folder, use only when the user asks to set it up. Not for task
-  lists, session logs, or facts the code and git history already show.
+  left unfinished at the end of a session (with the `ship-handoff` skill when
+  it is installed), or a standing rule the user states about how agents should
+  work in this repository ("from now on…", "never…", "always…"), and to revoke
+  one. Also use to build or refresh the repo map ("map the repo", or when
+  setting the folder up); the map itself, the file `docs/agent/MAP.md`, is read
+  directly and needs no skill. In a repository without the folder, use only
+  when the user asks to set it up. Not for task lists, session logs, or facts
+  the code and git history already show.
 allowed-tools: Read, Write(docs/agent/**), Edit(docs/agent/**), Grep, Glob, Bash(python3 *ship-agent-context/scripts/agent_context.py*), Bash(git status --porcelain*)
 ---
 
@@ -58,6 +59,8 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/agent_context.py" <command>
 | `find <path or word>...` | The repo map's matching lines, then the notes about the files or topic you are about to work on, with why each matched. It names weaker matches it left out; `--all` shows them. |
 | `reconcile` | Checks each unfinished-work note against git and GitHub and each dated instruction against today: `DONE`, `OPEN`, `UNKNOWN`, `EXPIRED`, with the evidence. `--apply` archives what is done or expired. |
 | `new <type> <slug> --title '…' --summary '…' --body-file -` | Writes a note and rebuilds the index, taking the text under the title from standard input (a heredoc). Without a body it writes the template for you to fill in. Also `--paths`, `--supersedes`, and for the types that use them `--branch`, `--done-when`, `--until`, `--quote`, `--grants`. |
+| `handoff <note>` | Seals a hand-off: fills in the repository state from git, records the commit and a fingerprint of the uncommitted work, and prints the command to paste into the next agent. It refuses a note that is missing a section or has text the digest would flag, and then changes nothing. |
+| `pickup <note>` | Read-only. For a hand-off, before work on it continues: what changed since it was written, who last changed it, whether its work is already merged, and a `Result:` line that says whether to continue. |
 | `archive <note> --status <status> --reason "…"` | Closes a note (revoked, superseded, answered, abandoned, retired…), moves it to `archive/`, fixes links to it, rebuilds the index. |
 | `discard <note>` | Deletes a note that was never committed (a rule recorded by mistake a moment ago). |
 | `index` | Rebuilds `MANIFEST.md` from the notes. Never edit that file by hand. |
@@ -75,7 +78,7 @@ The plugin's session-start hook has already put the digest in your context. That
 
 **The digest's `Repo map` block shows only the top level.** Before you search for where something lives, read or grep `docs/agent/MAP.md` itself, and give its path, or the lines that matter, to any subagent you send to search.
 
-**If the digest points at a hand-off for the branch you are on, read it before continuing that work or changing files it names.** It is addressed to whoever continues, which may be you. If the digest says it also lists standing rules, read that section before a commit, push or pull request, treat the restrictive ones as in force, and offer to record each as a proper instruction.
+**If the digest points at a hand-off for the branch you are on, read it before continuing that work or changing files it names.** It is addressed to whoever continues, which may be you. Before you continue that work, run `pickup <note>` and go by its `Result:` line: `stop` means tell the user why and ask before going on; `moved` means read what changed, in the commits and files the report lists, before relying on the note; `ready` means nothing the script checks has changed since the note was sealed. If the digest says it also lists standing rules, read that section before a commit, push or pull request, treat the restrictive ones as in force, and offer to record each as a proper instruction.
 
 **Before you rely on unfinished-work notes, run `reconcile`.** "Rely on" means: the user asks what is in flight or to pick something up, you are about to report a note's state, or your task touches the same files. Then:
 
@@ -127,7 +130,13 @@ Write it when it happens, while you still know the details: when the decision is
 
 ### Work left unfinished
 
-When a session stops with work that someone will have to pick up, write a `status` note: what is done, what is left in order, what the next person needs to know and must not do. `new status` records the current branch. Give it the strongest completion check you have:
+When a session stops with work that someone will have to pick up, hand it off in a `status` note. When the `ship-handoff` skill is installed (it is in the same plugin), use it, because it has the whole procedure. Without it:
+
+1. Write the note with `new status`. It records the current branch and, given no body, writes the template.
+2. Fill in the sections of the template: `Goal`, `What is done`, `What is left, in order`, `What the user asked for` and `Not verified`. [`reference.md`](reference.md#status-work-left-unfinished) says what each holds. Leave `State when written` as it is: `handoff` fills it in from git.
+3. Run `handoff <note>`. It refuses a note that is missing a section or has text the digest would flag, and says what to fix. Once it has sealed the note, give the user the command it prints: that is what they paste into the next agent.
+
+Give `new status` the strongest completion check you have:
 
 | `--done-when` | Finished when |
 |---------------|---------------|
