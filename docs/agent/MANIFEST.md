@@ -14,7 +14,7 @@
 - [ship-better-plans-design](plans/ship-better-plans-design.md) — SHIPPED (commit 47be8cc): audited plan-producing skill + plugin *(completed)*
 - [ship-better-plans-summary-line](plans/ship-better-plans-summary-line.md) — Add a summary: frontmatter line to ship-better-plans' four note templates and three example plans, tell the planner to fill it, and make lint_plan.py warn when a plan has none *(approved, completed)*
 - [ship-execute-design](plans/ship-execute-design.md) — SHIPPED (commit 0eeeba8): DAG-aware execution engine + plugin *(completed)*
-- [ship-handoff-skill](plans/ship-handoff-skill.md) — New ship-handoff skill with /shipit:handoff and /shipit:pickup. The hand-off stays a status note; agent_context.py gains handoff (seal from git, refuse a weak note, print the command) and pickup (what moved since); a ba… *(approved, completed)*
+- [ship-handoff-skill](plans/ship-handoff-skill.md) — New ship-handoff skill with /shipit:handoff and /shipit:pickup. The hand-off stays a status note; agent_context.py gains handoff (seal from git, refuse a weak note, print the command) and pickup (what moved since); a ba… *(approved)*
 - [ship-vuln-skills-design](plans/ship-vuln-skills-design.md) — SHIPPED (commit 536bee9): ship-vuln-scan + ship-vuln-fix CVE skills *(completed)*
 
 ## Decisions

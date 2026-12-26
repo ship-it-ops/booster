@@ -1,6 +1,6 @@
 ---
 type: plan
-status: completed
+status: active
 approval: approved
 created: 2026-12-22
 updated: 2026-12-26
@@ -362,6 +362,14 @@ Add a `ship-handoff` skill to the `shipit` plugin, with two commands: `/shipit:h
 - **Verify:** `python3 scripts/validate-skills.py` → `[OK] All validation checks passed.`; `python3 scripts/check-skill-links.py` → all links resolve; `wc -c skills/ship-handoff/SKILL.md` → 12000 or fewer; `grep -c "^### Added" CHANGELOG.md` → the same number as `git show 7916879:CHANGELOG.md | grep -c "^### Added"` prints; `grep -c "seals.json" skills/ship-handoff/reference.md` → at least 1; `python3 skills/ship-agent-context/scripts/agent_context.py check MAP.md` → exits 0 and prints no line starting `warning:`; `grep -c "3.9" docs/agent/MAP.md` → at least 1
 - **Kind:** docs · **Size:** S · **Reversibility:** safe
 
+### T17 — The Python 3.9 CI job runs on an image that still has Python 3.9
+- **Depends on:** T14
+- **Covers:** FR-12, AC-16
+- **Files:** `.github/workflows/validate.yml` (modify)
+- **Do:** The job `notes-py39` in `.github/workflows/validate.yml` runs on `ubuntu-latest` and sets up Python 3.9 with `actions/setup-python@v5`. On the first pull request that step failed before any test ran: `ubuntu-latest` is now Ubuntu 26.04, and the action has no Python 3.9 build for it (its message: "The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04"). Its builds of 3.9 exist for Ubuntu 22.04 and 24.04. Change that one job's `runs-on` to `ubuntu-24.04`, and put a comment of two or three lines directly above the job saying why it is pinned: Python 3.9 is what `/usr/bin/python3` is on macOS, where the session-start hook runs the notes script; the set-up action has no 3.9 build for newer Ubuntu images; so this job stays on this image, and when the image is retired the check needs another route, such as a container. Change no other job and nothing else in this one.
+- **Verify:** `grep -c "runs-on: ubuntu-24.04" .github/workflows/validate.yml` → 1; `grep -c "notes-py39" .github/workflows/validate.yml` → 3; `/usr/bin/python3 -m unittest discover -s skills/ship-agent-context/tests` → OK
+- **Kind:** config · **Size:** S · **Reversibility:** safe
+
 ### Execution order
 ```mermaid
 graph TD
@@ -381,6 +389,7 @@ graph TD
   T14["T14: The harness's self-checks in CI, one more self-test case, an honest README"]
   T16["T16: Three leftovers of the seal record"]
   T15["T15: The texts and the changelog after the review"]
+  T17["T17: The Python 3.9 CI job runs on an image that still has Python 3.9"]
   T1 --> T2
   T2 --> T3
   T3 --> T4
@@ -403,6 +412,7 @@ graph TD
   T7 --> T15
   T8 --> T15
   T9 --> T15
+  T14 --> T17
 ```
 - Wave 1: T1, T11 (can run in parallel)
 - Wave 2: T2, T13 (can run in parallel)
@@ -412,7 +422,7 @@ graph TD
 - Wave 6: T6
 - Wave 7: T7, T8, T10, T12 (can run in parallel)
 - Wave 8: T9, T14, T16 (can run in parallel)
-- Wave 9: T15
+- Wave 9: T15, T17 (can run in parallel)
 - Critical path: T1 → T2 → T3 → T4 → T5 → T6 → T12 → T16 → T15
 
 ## Open questions
@@ -475,6 +485,8 @@ Second look at the security fix, 2026-12-25, by the reviewer who found the probl
 Not covered by the review: anything that needs a person (the questions the skill asks), a real GitHub remote, and the harness itself, which first meets the real CLI at the 3-run step that opens the gate.
 
 ## Status
+**Reopened on 2026-12-26 for one task, T17.** The branch was pushed and pull request 14 opened at the user's choice. Its first CI run passed every job but the new `notes-py39`, which failed at set-up before any test ran: `ubuntu-latest` is now Ubuntu 26.04 and the Python set-up action has no 3.9 build for it. T10's card had asked for `ubuntu-latest`. That run also settled two things listed below as still to be shown: `Reconcile.test_commit_anchor` passes on GitHub's runner, so its failure in a local container was the container's set-up, and the two harness self-check steps pass in `plan-lint`.
+
 **Built, 2026-12-26: all 16 tasks done on `ship/ship-handoff-skill`, every check passing on `cd3d59e`, and the final evaluation reads `AC-13: pass`.** Still to be shown, and by whom:
 
 - The two additions to CI (the `notes-py39` job, and the two harness self-check steps in `plan-lint`) have not run on GitHub: shown by the first CI run on this branch's pull request. On a Linux container one existing test, `Reconcile.test_commit_anchor`, failed with and without this work; whether that was the container's git or a missing default branch name is not known, and that CI run will say.
