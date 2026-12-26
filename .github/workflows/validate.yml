@@ -215,9 +215,12 @@ jobs:
             python3 skills/ship-better-plans/scripts/lint_plan.py "$plan" --no-paths
           done
 
+  # Python 3.9 is what /usr/bin/python3 is on macOS, where the session-start hook runs the
+  # notes script, and the set-up action has no 3.9 build for newer Ubuntu images. So this job
+  # stays on this image; when the image is retired the check needs another route, such as a container.
   notes-py39:
     name: Notes script on Python 3.9
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
