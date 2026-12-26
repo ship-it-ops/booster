@@ -14,6 +14,7 @@
 - [ship-better-plans-design](plans/ship-better-plans-design.md) — SHIPPED (commit 47be8cc): audited plan-producing skill + plugin *(completed)*
 - [ship-better-plans-summary-line](plans/ship-better-plans-summary-line.md) — Add a summary: frontmatter line to ship-better-plans' four note templates and three example plans, tell the planner to fill it, and make lint_plan.py warn when a plan has none *(approved, completed)*
 - [ship-execute-design](plans/ship-execute-design.md) — SHIPPED (commit 0eeeba8): DAG-aware execution engine + plugin *(completed)*
+- [ship-handoff-skill](plans/ship-handoff-skill.md) — New ship-handoff skill with /shipit:handoff and /shipit:pickup. The hand-off stays a status note; agent_context.py gains handoff (seal from git, refuse a weak note, print the command) and pickup (what moved since); a ba… *(approved, completed)*
 - [ship-vuln-skills-design](plans/ship-vuln-skills-design.md) — SHIPPED (commit 536bee9): ship-vuln-scan + ship-vuln-fix CVE skills *(completed)*
 
 ## Decisions
@@ -40,6 +41,7 @@
 - [ship-devops-refresh](decisions/ship-devops-refresh.md) — ship-devops 0.2.1 rewrite: what breaks when and for whom, run rules by what a command touches, writing guidance, no verdicts (V1-V12)
 - [ship-execute-architecture](decisions/ship-execute-architecture.md) — Standalone DAG-aware executor; ship-code delegation (E1-E5)
 - [ship-execute-v2-refresh](decisions/ship-execute-v2-refresh.md) — Rewrite released as 1.0.1 (drafted as 2.0): plan reader, git protocol, local review; revises E5
+- [ship-handoff-design](decisions/ship-handoff-design.md) — ship-handoff is a separate skill with /shipit:handoff and /shipit:pickup; a hand-off stays a status note that agent_context.py seals (handoff) and checks before work continues (pickup); a baseline is measured before the…
 - [ship-reviewed-prs-refresh](decisions/ship-reviewed-prs-refresh.md) — 1.3.2 rewrite: review script, lenses, thread dispositions (R1-R13)
 - [ship-secure-code-refresh](decisions/ship-secure-code-refresh.md) — ship-secure-code 1.0.1 rewrite: a finding is a traced path, no verdicts, nothing in the repo can switch a finding off, writing guidance (S1-S12)
 - [ship-tested-code-refresh](decisions/ship-tested-code-refresh.md) — ship-tested-code 1.1.1 rewrite: would the test fail if the behaviour were wrong; integrity when writing tests (T1-T12)
@@ -63,6 +65,7 @@
 - [ship-debugged-code-refresh-audit](investigations/ship-debugged-code-refresh-audit.md) — ship-debugged-code audit: six reviewers, three judged scenarios, three fixtures, a no-skill control, three rounds
 - [ship-devops-refresh-audit](investigations/ship-devops-refresh-audit.md) — ship-devops audit: six reviewers, three judged scenarios, four writing fixtures, a no-skill control, three rounds
 - [ship-execute-refresh-audit](investigations/ship-execute-refresh-audit.md) — Six-persona audit, judged executions, live worktree tests
+- [ship-handoff-evaluation](investigations/ship-handoff-evaluation.md) — ship-handoff passed its round trip on Fable 5.2 (41 headless runs): no mechanical failure, no judged measure under the notes skill alone, and both failures of the baseline gone; one sample for each cell, and a likely ca…
 - [ship-reviewed-prs-refresh-audit](investigations/ship-reviewed-prs-refresh-audit.md) — Six-persona audit, judged reviews of seeded pull requests
 - [ship-secure-code-refresh-audit](investigations/ship-secure-code-refresh-audit.md) — ship-secure-code audit: six reviewers, three judged scenarios, a no-skill control, three rounds
 - [ship-tested-code-refresh-audit](investigations/ship-tested-code-refresh-audit.md) — ship-tested-code audit: six reviewers, three judged scenarios, a no-skill control, three rounds
@@ -83,6 +86,7 @@
 - [marketplace-pluginroot-silently-ignored](scars/marketplace-pluginroot-silently-ignored.md) — Claude Code installer ignores marketplace pluginRoot field
 - [notes-that-quote-what-the-folder-check-rejects](scars/notes-that-quote-what-the-folder-check-rejects.md) — If a note or plan under docs/agent/ is about to quote a string the notes script rejects (a key shape, a sentence its steering patterns match), stop and name the string by the test that holds it
 - [oauth-token-whitespace-silent-fail](scars/oauth-token-whitespace-silent-fail.md) — Whitespace in OAuth secret kills run silently
+- [plan-reader-dropped-html-comments-from-briefings](scars/plan-reader-dropped-html-comments-from-briefings.md) — If a plan card must quote an HTML comment and the installed ship-execute is older than shipit 1.4.3, name the comment in words or point at the code that holds it: the plan reader removed every HTML comment from a briefi…
 - [plugin-command-named-like-its-skill-shadows-it](scars/plugin-command-named-like-its-skill-shadows-it.md) — A command named like the plugin's skill takes the skill's slash slot; the Skill tool then says 'already loaded' and the skill text never arrives
 - [plugin-manifest-rejects-skills-field](scars/plugin-manifest-rejects-skills-field.md) — plugin.json skills field rejected by installer schema
 - [plugin-without-commands-runs-silently](scars/plugin-without-commands-runs-silently.md) — Skill-only plugin runs 5 min posting nothing
