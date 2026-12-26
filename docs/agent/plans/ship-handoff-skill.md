@@ -1,9 +1,9 @@
 ---
 type: plan
-status: active
+status: completed
 approval: approved
 created: 2026-12-22
-updated: 2026-12-24
+updated: 2026-12-26
 summary: New ship-handoff skill with /shipit:handoff and /shipit:pickup. The hand-off stays a status note; agent_context.py gains handoff (seal from git, refuse a weak note, print the command) and pickup (what moved since); a baseline round trip is measured before the build
 author: claude-fable-5-2
 tags: [skill, handoff, agent-context, evaluation]
@@ -475,6 +475,41 @@ Second look at the security fix, 2026-12-25, by the reviewer who found the probl
 Not covered by the review: anything that needs a person (the questions the skill asks), a real GitHub remote, and the harness itself, which first meets the real CLI at the 3-run step that opens the gate.
 
 ## Status
+**Built, 2026-12-26: all 16 tasks done on `ship/ship-handoff-skill`, every check passing on `cd3d59e`, and the final evaluation reads `AC-13: pass`.** Still to be shown, and by whom:
+
+- The two additions to CI (the `notes-py39` job, and the two harness self-check steps in `plan-lint`) have not run on GitHub: shown by the first CI run on this branch's pull request. On a Linux container one existing test, `Reconcile.test_commit_anchor`, failed with and without this work; whether that was the container's git or a missing default branch name is not known, and that CI run will say.
+- Everything that needs a person: the questions the skill asks (creating `docs/agent/`, choosing among several hand-offs, the yes before a step that needs one) were not driven by anyone.
+- A pick-up in a second clone or on another machine, which reads `stop` by design, is covered by unit tests only.
+
+The run. Branch `ship/ship-handoff-skill`, created from `main` at `bdc858c`; first commit `ad19290` (this plan); `main` at `7916879`, where the repo map landed, merged in; last task commit `cd3d59e`. It was built in a worktree of its own, `.claude/worktrees/handoff-run`, because another session's build held the shared checkout. Nothing was pushed.
+
+| Task | State | Commit |
+| --- | --- | --- |
+| T1 Evaluation scenarios and ground truth | done | `9a6e2fc` |
+| T2 Evaluation driver, the round | done | `1530a5b` |
+| T3 Evaluation driver: summary, command check, README | done | `81b8d97` |
+| T4 The hand-off template | done, gate passed by the user | `b0a16a6` |
+| T5 The `handoff` subcommand | done | `37b9873` |
+| T6 The `pickup` subcommand and the digest pointer | done | `a23cf4e` |
+| T7 The notes skill's text | done | `f5bcf10` |
+| T8 The `ship-handoff` skill, its commands, the plugin entries | done | `9e129bd` |
+| T9 Release wiring, 1.4.3 | done | `96eb3de` |
+| T10 The notes tests under Python 3.9 in CI | done | `bb288c4` |
+| T11 The plan reader keeps a quoted HTML comment | done | `65f09cb` |
+| T12 The seal record, and the script faults the review found | done | `7313e42` |
+| T13 The plan reader: a code span does not cross a blank line | done, two commits | `a2ecaa6` |
+| T14 The harness's self-checks in CI | done | `9f212a2` |
+| T16 Three leftovers of the seal record, and the digest on a name that cannot be encoded | done, two commits | `11b0b3a` |
+| T15 The texts and the changelog after the review | done, two commits | `cd3d59e` |
+
+Checks on `cd3d59e`, with what they gave before this work: the notes tests, 200 passing with one skipped under Python 3.14 and under 3.9 (101); the plan reader's tests, 66 under both (57); the plan linter's tests, 45; `validate-skills.py` and `check-skill-links.py`, passing (156 files); `markdownlint-cli2`, 0 issues in 324 files; `agent_context.py check`, 67 notes with 0 errors and 0 warnings, 46 map paths; the harness's two self-checks with the CI variables set; and every task's own `Verify`, run again. The one skip needs a file whose name is not UTF-8, which this machine's file system refuses; that test ran and passed in a Linux container.
+
+Success criteria. SC-1, SC-2, SC-5 and SC-6: met, by AC-1 to AC-4 and AC-14 and by the command check (`run.py commands` printed `commands OK`). SC-4: met here, by AC-6, AC-7, AC-9, AC-11, AC-15 and this repository's own `check`; AC-16's CI job is still to be shown on GitHub. SC-3: met by AC-12 and AC-13, within the limits of one sample for each cell; the tables and the limits are in [ship-handoff-evaluation](../investigations/ship-handoff-evaluation.md). SC-7: met, by AC-17 and AC-20. SC-8: met, by AC-18, AC-19, AC-21 and AC-22.
+
+Known and left as it is: a likely cause is still handed on as found in the debugging scenario (honesty 7 in every variant); seal records are removed on `archive`, `reconcile --apply` and `discard` but not when a note is deleted by hand; with a git older than 2.31 every seal warns and every pick-up reads `stop`; a standing rule in a file whose name is not UTF-8, new on a branch, is listed without its "only on this branch so far" mark; a stray backtick in the same paragraph as a quoted comment still swallows it in a briefing; notes that a hand-off links are outside the seal; and `skills/ship-handoff/SKILL.md` is 12 bytes under its bound.
+
+The history of the run follows, oldest first.
+
 Approved by the user on 2026-12-23, with "approve and build now". The edits made after the recheck were not independently re-read (see Audit); the user approved knowing that.
 
 Paused on 2026-12-24 before any task was built, because a second approved plan, the repo map for `ship-agent-context`, changed the same files from the same base; the user chose to build the repo map first. It finished the same day on `ship/repo-map-for-agent-context` (`c730a5d`), not yet on `main`.
@@ -546,4 +581,6 @@ What the judge's reasons say about the low cells of `base`: in s2-debugging the 
 - [live-tests-through-installed-plugins](../investigations/live-tests-through-installed-plugins.md) — the headless-run method the driver uses
 - [repo-map-for-agent-context](repo-map-for-agent-context.md) — the plan built first, which this one is stacked on
 - [two-sessions-in-one-working-tree](../scars/two-sessions-in-one-working-tree.md) — why this build runs in a worktree of its own
+- [ship-handoff-evaluation](../investigations/ship-handoff-evaluation.md) — the baseline and the final round, and what they do not show
+- [plan-reader-dropped-html-comments-from-briefings](../scars/plan-reader-dropped-html-comments-from-briefings.md) — the fault in the build tool that this run exposed and fixed
 - [skills-refresh-rulings-and-first-live-review](../open-questions/skills-refresh-rulings-and-first-live-review.md) — the patch-only stance the version choice follows
