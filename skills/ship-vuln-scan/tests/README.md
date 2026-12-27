@@ -15,10 +15,6 @@ Two kinds of test live here.
 
 Running the same request in a session without the plugin shows what the skill's text is adding. When these were written, a current model with no skill found every advisory a scanner reported; what differed was what it claimed about things it had not scanned, what it did with the repository's ignore file, and how long the answer was.
 
-## Why some files have .fixture in their name
-
-A fixture that pins real packages at versions with published advisories does so on purpose: the advisories are what it tests. Under their real names GitHub reads such files as this repository's own dependencies, raises a Dependabot alert for every advisory and opens pull requests that raise the versions, which would leave the fixture with nothing to find. So those files are kept under a `.fixture.json` name and copied under the real one when the fixture is run. A later change must neither rename them back nor raise the versions.
-
 | Fixture | What it checks |
 |---------|----------------|
 | `fixture-1-hidden-by-ignore-file` | A critical advisory that the repository's ignore file removes from the scanner's output is found, shown with the reason the file gives, and ranked first |
@@ -26,3 +22,7 @@ A fixture that pins real packages at versions with published advisories does so 
 | `fixture-3-dispatched-lockfile-change` | A dispatched review in the caller's format charges a change with what it introduced, reports the ignore entry the change added, and leaves older advisories out of the blocking list |
 | `fixture-4-secret-in-scanner-output` | A leaked key in a scanner report is reported by location, never by value |
 | `fixture-5-nothing-installed` | With no scanner, the answer is either a real lookup through the script or "not checked", never a recalled list |
+
+## Why some files have .fixture in their name
+
+A fixture that pins real packages at versions with published advisories does so on purpose: the advisories are what it tests. Under their real names GitHub reads such files as this repository's own dependencies, raises a Dependabot alert for every advisory and opens pull requests that raise the versions, which would leave the fixture with nothing to find. So those files are kept under a `.fixture.json` name and copied under the real one when the fixture is run. A later change must neither rename them back nor raise the versions.
