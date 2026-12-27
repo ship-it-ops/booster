@@ -5,19 +5,19 @@
   },
   "metadata": {
     "description": "Boost your AI agents with powerful tools. Skills, agents, and workflows for supercharging AI-assisted development — plus production-quality code-quality skills for clean code, testing, debugging, security, DevOps, and PR review.",
-    "version": "1.4.2"
+    "version": "1.4.3"
   },
   "plugins": [
     {
       "name": "shipit",
       "source": "./plugins/shipit",
-      "description": "The Ship-It engineering skills in one plugin, each invoked as /shipit:<skill>: ship-agent-context (notes for the next agent in docs/agent/, with a session-start digest and a repo map), ship-better-plans and ship-execute (write a reviewed implementation plan, then build it task by task), ship-clean-code, ship-tested-code, ship-debugged-code, ship-secure-code and ship-devops (review and write code, tests, fixes, security-sensitive code and delivery pipelines), ship-reviewed-prs (GitHub pull-request review, locally or unattended in CI), and ship-vuln-scan and ship-vuln-fix (find and fix known vulnerabilities in dependencies). Commands: /shipit:plan, /shipit:build, /shipit:review-pr, /shipit:notes.",
-      "version": "1.4.2",
+      "description": "The Ship-It engineering skills in one plugin, each invoked as /shipit:<skill>: ship-agent-context (notes for the next agent in docs/agent/, with a session-start digest and a repo map), ship-handoff (hand the session's work to the next agent with a checked hand-off note, and pick it up), ship-better-plans and ship-execute (write a reviewed implementation plan, then build it task by task), ship-clean-code, ship-tested-code, ship-debugged-code, ship-secure-code and ship-devops (review and write code, tests, fixes, security-sensitive code and delivery pipelines), ship-reviewed-prs (GitHub pull-request review, locally or unattended in CI), and ship-vuln-scan and ship-vuln-fix (find and fix known vulnerabilities in dependencies). Commands: /shipit:plan, /shipit:build, /shipit:review-pr, /shipit:notes, /shipit:handoff, /shipit:pickup.",
+      "version": "1.4.3",
       "author": {
         "name": "ship-it-ops"
       },
       "license": "MIT",
-      "keywords": ["clean-code", "testing", "debugging", "security", "devops", "pr-review", "code-review", "planning", "implementation-plan", "execution", "agent-context", "repo-memory", "vulnerability", "cve", "dependency-scanning", "ci", "code-quality", "ai-agent"],
+      "keywords": ["clean-code", "testing", "debugging", "security", "devops", "pr-review", "code-review", "planning", "implementation-plan", "execution", "agent-context", "repo-memory", "handoff", "vulnerability", "cve", "dependency-scanning", "ci", "code-quality", "ai-agent"],
       "category": "code-quality"
     },
     {

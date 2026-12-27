@@ -126,8 +126,33 @@ def mask_fences(lines: list[str]) -> list[str]:
     return out
 
 
-def strip_comments(text: str) -> str:
-    return re.sub(r"<!--.*?-->", "", text, flags=re.S).strip()
+# The line break before a line that holds nothing: where one paragraph ends.
+BLANK_LINE = re.compile(r"\n[^\S\n]*(?=\n|\Z)")
+# Reading from the left, whichever starts first: a fenced block (a run of three or more backticks that opens a line,
+# through the next run of the same length), a code span (any other run of backticks through the next run of the same
+# length, with no blank line between the two), an HTML comment, or a blank line. A run of backticks with no such
+# partner matches nothing, so it is ordinary text: one stray backtick cannot reach into a later paragraph.
+CODE_OR_COMMENT = re.compile(
+    r"^[^\S\n]*(?P<fence>`{3,})(?!`).*?(?<!`)(?P=fence)(?!`)"
+    r"|(?<!`)(?P<span>`+)(?!`)(?:(?!" + BLANK_LINE.pattern + r").)*?(?<!`)(?P=span)(?!`)"
+    r"|(?P<comment><!--.*?-->)"
+    r"|" + BLANK_LINE.pattern,
+    re.M | re.S,
+)
+
+
+def strip_comments(text: str, blank_lines: bool = True) -> str:
+    """Drop HTML comments, except one quoted in code: the plan's author wrote that one for the task agent.
+
+    A card's field is printed without its blank lines, but comes here with them, so that its paragraphs can be told
+    apart; `blank_lines=False` drops them, from a fenced block as well.
+    """
+    def kept(found):
+        if found.group("comment"):
+            return ""
+        return found.group() if blank_lines else BLANK_LINE.sub("", found.group())
+
+    return CODE_OR_COMMENT.sub(kept, text).strip()
 
 
 def parse(plan: Path) -> dict:
@@ -207,13 +232,14 @@ def parse(plan: Path) -> dict:
             if match:
                 field = match.group(1).lower()
                 current_task["fields"][field] = match.group(2).strip()
-            elif field and raw[i].strip():
-                # Continuation lines come from the raw text, so fenced code inside Do or Verify is kept.
+            elif field:
+                # Continuation lines come from the raw text, so fenced code inside Do or Verify is kept. Blank lines
+                # come too, so that strip_comments can tell the field's paragraphs apart; it drops them.
                 current_task["fields"][field] += "\n" + raw[i].rstrip()
         conventions = strip_comments("\n".join(conv_lines))
 
     for tid, task in tasks.items():
-        fields = {name: strip_comments(value) for name, value in task.pop("fields").items()}
+        fields = {name: strip_comments(value, blank_lines=False) for name, value in task.pop("fields").items()}
         for name in ("kind", "size", "reversibility", "gate"):
             for key, value in INLINE_FIELD.findall(fields.get(name, "")):
                 fields.setdefault(key.lower(), value.strip())
