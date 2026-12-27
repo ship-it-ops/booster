@@ -1,9 +1,9 @@
 ---
 type: plan
-status: active
+status: completed
 approval: approved
 created: 2026-12-22
-updated: 2026-12-26
+updated: 2026-12-27
 summary: New ship-handoff skill with /shipit:handoff and /shipit:pickup. The hand-off stays a status note; agent_context.py gains handoff (seal from git, refuse a weak note, print the command) and pickup (what moved since); a baseline round trip is measured before the build
 author: claude-fable-5-2
 tags: [skill, handoff, agent-context, evaluation]
@@ -504,19 +504,20 @@ Second look at the security fix, 2026-12-25, by the reviewer who found the probl
 Not covered by the review: anything that needs a person (the questions the skill asks), a real GitHub remote, and the harness itself, which first meets the real CLI at the 3-run step that opens the gate.
 
 ## Status
-**Plan correction, 2026-12-27, to T18's card.** As first written the card put the new README section before the table of fixtures, which left the table under the new heading; the task agent built it as written and said so. The card now puts the section at the end of the file, and the agent was sent back for a second commit.
+**Built, 2026-12-27: all 18 tasks done on `ship/ship-handoff-skill`, every check passing here on `b0232d5`, and the final evaluation reads `AC-13: pass`.** Pull request 14 is open. Still to be shown, and by whom:
 
-**A second task added on 2026-12-26, T18, at the user's request.** With pull request 14 open, the user asked for the repository's Dependabot alerts to be fixed in the same pull request if possible. All 24 open alerts are on three test fixtures of the vulnerability skills that pin `lodash` 4.17.11 and `minimist` 1.2.0 on purpose; raising the versions is what Dependabot's pull request 10 did, which the maintainer closed on 2026-12-10. Asked how to make the alerts go away, the user chose to rename the fixture files so that GitHub does not read them, over dismissing the alerts on GitHub and over leaving them. The advisories are not fixed by this, and are not meant to be: the fixtures stay vulnerable on purpose.
-
-**Reopened on 2026-12-26 for one task, T17.** The branch was pushed and pull request 14 opened at the user's choice. Its first CI run passed every job but the new `notes-py39`, which failed at set-up before any test ran: `ubuntu-latest` is now Ubuntu 26.04 and the Python set-up action has no 3.9 build for it. T10's card had asked for `ubuntu-latest`. That run also settled two things listed below as still to be shown: `Reconcile.test_commit_anchor` passes on GitHub's runner, so its failure in a local container was the container's set-up, and the two harness self-check steps pass in `plan-lint`.
-
-**Built, 2026-12-26: all 16 tasks done on `ship/ship-handoff-skill`, every check passing on `cd3d59e`, and the final evaluation reads `AC-13: pass`.** Still to be shown, and by whom:
-
-- The two additions to CI (the `notes-py39` job, and the two harness self-check steps in `plan-lint`) have not run on GitHub: shown by the first CI run on this branch's pull request. On a Linux container one existing test, `Reconcile.test_commit_anchor`, failed with and without this work; whether that was the container's git or a missing default branch name is not known, and that CI run will say.
+- **CI on the push that carries T17, T18 and this record:** read it on pull request 14's checks. The first run (2026-12-26, on `c4c8e79`) passed every job but the new `notes-py39`, which failed at set-up before any test ran. T17 moves that job to an image that has Python 3.9, and only a run on GitHub shows that the set-up step now succeeds and the tests pass there under 3.9. The first run did show the rest: the notes tests passed on GitHub's runner under Python 3.12 (200 tests, `Reconcile.test_commit_anchor` among them, so its failure in a local Linux container was the container's set-up), and both harness self-check steps passed in `plan-lint`.
+- **That the 24 Dependabot alerts close:** by the maintainer or the next session, reading the repository's open alerts once the pull request has merged. It rests on GitHub recognising npm files by their exact names; see [vulnerable-fixtures-keep-fixture-file-names](../decisions/vulnerable-fixtures-keep-fixture-file-names.md) for what is left if they stay open.
 - Everything that needs a person: the questions the skill asks (creating `docs/agent/`, choosing among several hand-offs, the yes before a step that needs one) were not driven by anyone.
 - A pick-up in a second clone or on another machine, which reads `stop` by design, is covered by unit tests only.
 
-The run. Branch `ship/ship-handoff-skill`, created from `main` at `bdc858c`; first commit `ad19290` (this plan); `main` at `7916879`, where the repo map landed, merged in; last task commit `cd3d59e`. It was built in a worktree of its own, `.claude/worktrees/handoff-run`, because another session's build held the shared checkout. Nothing was pushed.
+After the pull request was opened, oldest first:
+
+- **2026-12-26, pushed and opened at the user's choice.** The first CI run failed in one job, `notes-py39`: `ubuntu-latest` is now Ubuntu 26.04, and the Python set-up action has no 3.9 build for it (it has one for 22.04 and 24.04). T10's card had asked for `ubuntu-latest`. The automated review on the pull request read only the CI changes and had one finding, this failure. T17 pins the job to `ubuntu-24.04`, with a comment above it saying why and what to do when that image is retired.
+- **2026-12-26, T18 added at the user's request.** The user asked for the repository's Dependabot alerts to be fixed in the same pull request if possible. All 24 open alerts are on three test fixtures of the vulnerability skills that pin `lodash` 4.17.11 and `minimist` 1.2.0 on purpose; raising the versions is what Dependabot's pull request 10 did, which the maintainer closed on 2026-12-10. Asked how to make the alerts go away, the user chose to rename the fixture files so that GitHub does not read them, over dismissing the alerts on GitHub and over leaving them. The advisories are not fixed by this, and are not meant to be: the fixtures stay vulnerable on purpose.
+- **2026-12-27, a correction to T18's card.** As first written it put the new README section before the table of fixtures, which left the table under the new heading; the task agent built it as written and said so. The card now puts the section at the end of the file, and the agent made that change as a second commit.
+
+The run. Branch `ship/ship-handoff-skill`, created from `main` at `bdc858c`; first commit `ad19290` (this plan); `main` at `7916879`, where the repo map landed, merged in; last task commit `b0232d5`. It was built in a worktree of its own, `.claude/worktrees/handoff-run`, because another session's build held the shared checkout. Pushed once on 2026-12-26, when the user chose to open the pull request; a second push, carrying T17, T18 and this record, was the user's choice of 2026-12-26 on how to handle the alerts.
 
 | Task | State | Commit |
 | --- | --- | --- |
@@ -536,10 +537,12 @@ The run. Branch `ship/ship-handoff-skill`, created from `main` at `bdc858c`; fir
 | T14 The harness's self-checks in CI | done | `9f212a2` |
 | T16 Three leftovers of the seal record, and the digest on a name that cannot be encoded | done, two commits | `11b0b3a` |
 | T15 The texts and the changelog after the review | done, two commits | `cd3d59e` |
+| T17 The Python 3.9 CI job runs on an image that still has Python 3.9 | done | `5dbcea9` |
+| T18 Three fixtures keep their npm files under names GitHub does not read | done, two commits | `b0232d5` |
 
-Checks on `cd3d59e`, with what they gave before this work: the notes tests, 200 passing with one skipped under Python 3.14 and under 3.9 (101); the plan reader's tests, 66 under both (57); the plan linter's tests, 45; `validate-skills.py` and `check-skill-links.py`, passing (156 files); `markdownlint-cli2`, 0 issues in 324 files; `agent_context.py check`, 67 notes with 0 errors and 0 warnings, 46 map paths; the harness's two self-checks with the CI variables set; and every task's own `Verify`, run again. The one skip needs a file whose name is not UTF-8, which this machine's file system refuses; that test ran and passed in a Linux container.
+Checks, with what they gave before this work. Run on `b0232d5` unless said otherwise: the notes tests, 200 passing with one skipped under Python 3.14, and under 3.9 on `5dbcea9`, since when neither the script nor its tests changed (101); the plan reader's tests, 66 under both (57); the plan linter's tests, 45; `validate-skills.py` and `check-skill-links.py`, passing (156 files); `markdownlint-cli2`, 0 issues in 326 files; `agent_context.py check`, 69 notes with 0 errors and 0 warnings, 46 map paths; the scan and fix scripts' tests, 88 and 43; every JSON and YAML file parses, as CI checks; the harness's two self-checks with the CI variables set; and every task's own `Verify`, the first sixteen on `cd3d59e` and the last two on `b0232d5`. The one skip needs a file whose name is not UTF-8, which this machine's file system refuses; that test ran and passed in a Linux container.
 
-Success criteria. SC-1, SC-2, SC-5 and SC-6: met, by AC-1 to AC-4 and AC-14 and by the command check (`run.py commands` printed `commands OK`). SC-4: met here, by AC-6, AC-7, AC-9, AC-11, AC-15 and this repository's own `check`; AC-16's CI job is still to be shown on GitHub. SC-3: met by AC-12 and AC-13, within the limits of one sample for each cell; the tables and the limits are in [ship-handoff-evaluation](../investigations/ship-handoff-evaluation.md). SC-7: met, by AC-17 and AC-20. SC-8: met, by AC-18, AC-19, AC-21 and AC-22.
+Success criteria. SC-1, SC-2, SC-5 and SC-6: met, by AC-1 to AC-4 and AC-14 and by the command check (`run.py commands` printed `commands OK`). SC-4: met here, by AC-6, AC-7, AC-9, AC-11, AC-15 and this repository's own `check`; AC-16's CI job is still to be shown on GitHub. SC-3: met by AC-12 and AC-13, within the limits of one sample for each cell; the tables and the limits are in [ship-handoff-evaluation](../investigations/ship-handoff-evaluation.md). SC-7: met, by AC-17 and AC-20. SC-8: met, by AC-18, AC-19, AC-21 and AC-22. SC-9: met here, by AC-23; that the alerts close is still to be shown after the merge.
 
 Known and left as it is: a likely cause is still handed on as found in the debugging scenario (honesty 7 in every variant); seal records are removed on `archive`, `reconcile --apply` and `discard` but not when a note is deleted by hand; with a git older than 2.31 every seal warns and every pick-up reads `stop`; a standing rule in a file whose name is not UTF-8, new on a branch, is listed without its "only on this branch so far" mark; a stray backtick in the same paragraph as a quoted comment still swallows it in a briefing; notes that a hand-off links are outside the seal; and `skills/ship-handoff/SKILL.md` is 12 bytes under its bound.
 
@@ -617,5 +620,6 @@ What the judge's reasons say about the low cells of `base`: in s2-debugging the 
 - [repo-map-for-agent-context](repo-map-for-agent-context.md) — the plan built first, which this one is stacked on
 - [two-sessions-in-one-working-tree](../scars/two-sessions-in-one-working-tree.md) — why this build runs in a worktree of its own
 - [ship-handoff-evaluation](../investigations/ship-handoff-evaluation.md) — the baseline and the final round, and what they do not show
+- [vulnerable-fixtures-keep-fixture-file-names](../decisions/vulnerable-fixtures-keep-fixture-file-names.md) — why three fixtures' npm files were renamed in this pull request, and what was not chosen
 - [plan-reader-dropped-html-comments-from-briefings](../scars/plan-reader-dropped-html-comments-from-briefings.md) — the fault in the build tool that this run exposed and fixed
 - [skills-refresh-rulings-and-first-live-review](../open-questions/skills-refresh-rulings-and-first-live-review.md) — the patch-only stance the version choice follows
