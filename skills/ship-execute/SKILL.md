@@ -1,5 +1,6 @@
 ---
 name: ship-execute
+user-invocable: false
 description: >
   Use when an approved, written implementation plan exists and the user wants
   it built: they chose to build after `/shipit:plan`, ran `/shipit:build`, or

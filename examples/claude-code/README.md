@@ -39,8 +39,8 @@ Open Claude Code in your project and type `/` — you should see your installed 
 Once installed, skills work in Claude Code either automatically (via auto-invocation) or explicitly (via slash commands):
 
 ```bash
-# Explicitly invoke a skill: /shipit:<skill-name> from the shipit plugin,
-# /<skill-name> from a files-only install
+# Explicitly invoke a skill: /shipit:<skill-name> from the shipit plugin (or its
+# command where it has one, such as /shipit:plan), /<skill-name> from a files-only install
 claude "/shipit:<skill-name>"
 
 # Or just describe what you want — skills auto-invoke when relevant

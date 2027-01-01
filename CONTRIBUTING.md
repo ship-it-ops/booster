@@ -43,7 +43,7 @@ plugins/shipit/
     └── skill-name/       # one symlink per entry: SKILL.md -> ../../../../skills/skill-name/SKILL.md
 ```
 
-A skill in the plugin is invoked as `/shipit:skill-name`. Do not give a command the same name as a skill in the same plugin: the command takes the skill's slot and the skill text never loads (the validator rejects it). A skill that does not belong in `shipit` gets its own `plugins/<plugin-name>/` with the same layout and its own entry in `.claude-plugin/marketplace.json`; `plugins/obsidian-knowledge-graph/` is the example.
+A skill in the plugin is invoked as `/shipit:skill-name`. Do not give a command the same name as a skill in the same plugin: the command takes the skill's slot and the skill text never loads (the validator rejects it). A skill that has a command sets `user-invocable: false` in its frontmatter, so the `/` menu lists the command and not the skill as well. Claude still loads such a skill, from the command or from a plain request; only typing the skill's own name is refused. A skill that does not belong in `shipit` gets its own `plugins/<plugin-name>/` with the same layout and its own entry in `.claude-plugin/marketplace.json`; `plugins/obsidian-knowledge-graph/` is the example.
 
 Bundled hooks fire automatically when the user installs the plugin via the marketplace, in every session, for everyone who installs it. Use them only when guaranteed activation matters (e.g., session-start orientation) and keep them silent where they do not apply. See `plugins/shipit/hooks/hooks.json` for a working example. Hooks are not delivered by `npx skills add` or manual copy — only by the plugin install path.
 

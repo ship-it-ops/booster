@@ -1,5 +1,6 @@
 ---
 name: ship-reviewed-prs
+user-invocable: false
 description: >
   Use to review a GitHub pull request: "review PR 41", "review this pull
   request", a pull request URL, `/shipit:review-pr`, a re-review
