@@ -46,7 +46,7 @@
 
 ## plugins/
 
-- `plugins/shipit/` — the plugin that wraps the twelve `ship-*` skills, each invoked as `/shipit:<skill>`
+- `plugins/shipit/` — the plugin that wraps the twelve `ship-*` skills: seven typed as `/shipit:<skill>`, five reached through the commands
 - `plugins/shipit/skills/` — a real directory per skill, holding one symlink per top-level entry of `skills/<skill>/`; a new entry in a skill needs its symlink here
 - `plugins/shipit/commands/` — `/shipit:plan`, `build`, `review-pr`, `notes`, `handoff` and `pickup`: short prompts that hand over to a skill
 - `plugins/shipit/hooks/hooks.json` — the SessionStart hook, which runs `agent_context.py digest`
