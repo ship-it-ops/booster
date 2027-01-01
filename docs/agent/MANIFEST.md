@@ -94,3 +94,4 @@
 - [plugin-without-commands-runs-silently](scars/plugin-without-commands-runs-silently.md) — Skill-only plugin runs 5 min posting nothing
 - [tool-policy-guard-bypassable-by-omission](scars/tool-policy-guard-bypassable-by-omission.md) — Policy check that skips on missing field is bypassable
 - [two-sessions-in-one-working-tree](scars/two-sessions-in-one-working-tree.md) — If you are about to save notes or start a build in this checkout, first check the current branch, git status and .git/ship-execute/ for another session; two builds cannot share one working tree
+- [unattended-review-ends-while-reviewers-run-in-background](scars/unattended-review-ends-while-reviewers-run-in-background.md) — If you are about to change how a skill that runs unattended dispatches agents, stop and check that it holds every report before its turn ends: the action ends the run at the first turn, and a review not posted by then i…
