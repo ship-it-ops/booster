@@ -18,14 +18,16 @@ Guides for using booster skills with different AI coding tools:
 ```bash
 # Recommended — install via the plugin marketplace (carries bundled hooks)
 /plugin marketplace add ship-it-ops/booster
-/plugin install shipit@booster                    # the engineering skills, invoked as /shipit:<skill-name>
+/plugin install shipit@booster                    # the engineering skills: /shipit:<skill-name>, or a command such as /shipit:plan
 /plugin install obsidian-knowledge-graph@booster  # the Obsidian notes skill
 
 # Or, files-only install of one skill via npx (no bundled hooks)
 npx skills add ship-it-ops/booster --skill <skill-name>
 
-# Use it — from the plugin the slash command is /shipit:<skill-name>;
-# from a files-only install it is /<skill-name>
+# Use it — from the plugin the slash command is /shipit:<skill-name>, or the
+# skill's command where it has one (/shipit:plan, /shipit:build, /shipit:review-pr,
+# /shipit:notes, /shipit:handoff, /shipit:pickup); from a files-only install it is
+# /<skill-name>
 claude "/shipit:<skill-name>"
 ```
 

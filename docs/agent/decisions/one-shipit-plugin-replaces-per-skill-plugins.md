@@ -9,6 +9,8 @@ paths: [plugins/shipit/*, .claude-plugin/marketplace.json, scripts/validate-skil
 
 # One shipit plugin replaces the eleven per-skill plugins; skills keep their ship- names
 
+> Revised 2026-12-31: the names stand, but since `shipit` 1.4.4 the five skills that have a command (`ship-agent-context`, `ship-better-plans`, `ship-execute`, `ship-handoff`, `ship-reviewed-prs`) are hidden from the `/` menu and reached through the command; a typed `/shipit:ship-execute` is refused. The other seven are typed as before ([skills-with-a-command-are-hidden-from-the-slash-menu](skills-with-a-command-are-hidden-from-the-slash-menu.md)).
+
 ## Context
 
 Claude Code addresses a plugin skill as `/<plugin>:<skill>`, and the prefix is always the `name` in the plugin's `plugin.json`. Each `ship-*` skill had its own plugin with the same name, so every skill was typed twice (`/ship-clean-code:ship-clean-code`). The maintainer asked on 2026-12-09 why, and then: "lets go ahead and consolidate into 1 plugin then and we will make the updates across all the repos that use it afterwards."

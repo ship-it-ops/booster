@@ -1,5 +1,6 @@
 ---
 name: ship-better-plans
+user-invocable: false
 description: >
   Use when the user asks for an implementation plan, spec or design before
   building, or is about to start development work where a vague or wrong plan

@@ -67,6 +67,7 @@ Run the `<skill-name>` skill with arguments: $ARGUMENTS
 
 - **`allowed-tools` on the *command* is the binding constraint at runtime.** The skill's own `allowed-tools` does not expand it. If the skill spawns subagents (Task) or runs compound shell, the command must declare them.
 - **Skills marked `disable-model-invocation: true` are reachable *only* via a slash command.** They don't auto-trigger from description matching. If you mark a skill that way, the `commands/` file is mandatory.
+- **A skill that has a command sets `user-invocable: false`.** Otherwise the `/` menu lists the job twice, as the command and as the skill. The command still loads the skill with the Skill tool, and Claude still loads it from a plain request ([skills-with-a-command-are-hidden-from-the-slash-menu](../decisions/skills-with-a-command-are-hidden-from-the-slash-menu.md)).
 - **Don't name the command the same as the plugin.** `/ship-reviewed-prs:ship-reviewed-prs` reads badly. Pick a verb (e.g. `review-pr`).
 - **Plugin symlinks**: `plugins/<name>/skills/<name>/` uses *per-file* symlinks for files inside (SKILL.md, reference.md, etc.). The `tests/` and `examples/` *subdirectories* are directory symlinks. CI's `plugin-symlinks` job catches violations of the per-file rule (see `.github/workflows/validate.yml`).
 

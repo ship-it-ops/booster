@@ -1,5 +1,6 @@
 ---
 name: ship-handoff
+user-invocable: false
 description: >
   Use when the user wants this session's work handed to another agent or a
   later session ("hand this off", "write a handoff", "I am out of context, set
@@ -89,7 +90,7 @@ python3 "${CLAUDE_SKILL_DIR}/../ship-agent-context/scripts/agent_context.py" new
 EOF
 ```
 
-The slug is `<work>-handoff`; when that name is taken, add a number. Single-quote the title and the summary. `--paths` are globs for the files the work touches. Give `--done-when` the strongest completion check you have: `pr:123` or `branch:feature/x`, finished when that pull request, or one from that branch, is merged; `commit:<sha>`, when that commit is on the default branch; `manual` when the work does not end in one pull request, and the note says how to tell it is finished; or the default, `pending`, while no pull request exists.
+The slug is `<work>-handoff`; when that name is taken, add a number. Single-quote the title and summary. `--paths` are globs for the files the work touches. Give `--done-when` the strongest completion check you have: `pr:123` or `branch:feature/x`, finished when that pull request, or one from that branch, is merged; `commit:<sha>`, when that commit is on the default branch; `manual` when the work does not end in one pull request, and the note says how to tell it is finished; or the default, `pending`, while no pull request exists.
 
 ### 4. Seal it
 
@@ -105,7 +106,7 @@ If you edit the note afterwards, seal it again: `pickup` reads `stop` for a note
 
 Give the user, in this order:
 
-1. The `/shipit:pickup` line, alone in a fenced block with nothing before it on the line, so that it can be pasted as it is. Copy it from what the script printed; never compose it.
+1. The `/shipit:pickup` line, alone in a fenced block with nothing before it on the line, so it can be pasted as it is. Copy it from what the script printed; never compose it.
 2. The plain paragraph for an agent without the plugin, copied the same way.
 3. Where the next agent must run: the directory the script named, on the note's branch.
 4. That the note is not committed, and is worth reading before it is.
@@ -131,4 +132,4 @@ This skill never stages, commits or pushes. Until someone commits the note, only
 
 **Unattended**, as defined above: continue only when a specific note was named and the result is `ready`, do nothing that needs a yes, and report what you did and what you left.
 
-**Keep the note true.** When a pull request for the work exists, set `done_when` in the note's frontmatter to `pr:<number>`, so that the merge shows the work is finished. When the work changes hands again, update the same note. A note you edit yourself is sealed again.
+**Keep the note true.** When a pull request for the work exists, set `done_when` in the note's frontmatter to `pr:<number>`, so the merge shows the work is finished. When the work changes hands again, update the same note. A note you edit yourself is sealed again.

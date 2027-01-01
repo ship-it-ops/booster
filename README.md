@@ -78,7 +78,7 @@ Production-quality review and engineering-practice skills, migrated here from th
 /plugin install shipit@booster   # every skill above, plus ship-agent-context, ship-handoff, ship-better-plans and ship-execute
 ```
 
-One plugin holds all of them, so each skill is `/shipit:<skill>` (`/shipit:ship-clean-code`, `/shipit:ship-secure-code`, ...). It also adds six commands: `/shipit:plan`, `/shipit:build`, `/shipit:review-pr`, `/shipit:notes`, `/shipit:handoff` and `/shipit:pickup`.
+One plugin holds all of them. Five skills are reached through its six commands: `/shipit:plan` (`ship-better-plans`), `/shipit:build` (`ship-execute`), `/shipit:review-pr` (`ship-reviewed-prs`), `/shipit:notes` (`ship-agent-context`), and `/shipit:handoff` and `/shipit:pickup` (`ship-handoff`). The `/` menu lists those commands and not the five skills a second time. The other seven skills are typed by name, as `/shipit:<skill>` (`/shipit:ship-clean-code`, `/shipit:ship-secure-code`, ...). Either way, Claude also loads a skill on its own when a request calls for it.
 
 > **Upgrading from the per-skill plugins** (`ship-clean-code@booster`, `ship-reviewed-prs@booster`, ...): those eleven plugins are gone. Uninstall them, run `/plugin marketplace update booster`, and install `shipit@booster`. Skill names are unchanged, so `/ship-clean-code:ship-clean-code` is now `/shipit:ship-clean-code`, and the command `/ship-reviewed-prs:review-pr` is now `/shipit:review-pr`; and CI that names a plugin or command needs the new names. Files the skills read in your repository keep their names (`.claude/ship-reviewed-prs.json`, the review markers, the `.git/ship-execute/` ledger).
 
@@ -121,7 +121,7 @@ You can also configure your project to recommend this marketplace to your team. 
 }
 ```
 
-> **Note for Options 2–7**: These install the skill's files only. They do **not** install plugin-bundled hooks. For `ship-agent-context` specifically, you can get the same effect by adding one line to the repository's `CLAUDE.md` / `AGENTS.md`: "This repository keeps agent notes in `docs/agent/`. At the start of a session run the ship-agent-context skill's `agent_context.py digest` and read what it prints."
+> **Note for Options 2–7**: These install the skill's files only. They do **not** install plugin-bundled hooks or the plugin's commands. The five skills that have a command (`ship-agent-context`, `ship-handoff`, `ship-better-plans`, `ship-execute`, `ship-reviewed-prs`) are not typed by name, so without the plugin ask for one in words ("use ship-better-plans to plan this"). For `ship-agent-context` specifically, you can get the same effect by adding one line to the repository's `CLAUDE.md` / `AGENTS.md`: "This repository keeps agent notes in `docs/agent/`. At the start of a session run the ship-agent-context skill's `agent_context.py digest` and read what it prints."
 
 ### Option 2: npx (one command, single skill)
 

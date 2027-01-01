@@ -1,5 +1,6 @@
 ---
 name: ship-agent-context
+user-invocable: false
 description: >
   Use in a repository that has a `docs/agent/` folder (the plugin's session-start
   digest says so) when the task needs what earlier agents left there: decisions

@@ -47,6 +47,7 @@
 - [ship-tested-code-refresh](decisions/ship-tested-code-refresh.md) — ship-tested-code 1.1.1 rewrite: would the test fail if the behaviour were wrong; integrity when writing tests (T1-T12)
 - [ship-vuln-skills-architecture](decisions/ship-vuln-skills-architecture.md) — Two skills, hybrid exec, evidence-gated apply, recipe-first (V1-V10)
 - [ship-vuln-skills-refresh](decisions/ship-vuln-skills-refresh.md) — ship-vuln-scan 0.1.1 and ship-vuln-fix 0.2.1 rewrite: only what a tool returned, two scripts, what the repo hides, mechanical fixes proved by rescan (W1-W13); revises V4-V10
+- [skills-with-a-command-are-hidden-from-the-slash-menu](decisions/skills-with-a-command-are-hidden-from-the-slash-menu.md) — A shipit skill that has a command sets user-invocable: false (1.4.4): the / menu lists the command only, Claude still loads the skill, a typed skill name is refused, and a files-only install has no typed name for those…
 - [vulnerable-fixtures-keep-fixture-file-names](decisions/vulnerable-fixtures-keep-fixture-file-names.md) — Three fixtures of the vulnerability skills pin lodash 4.17.11 and minimist 1.2.0 on purpose; their npm files are named package.fixture.json and package-lock.fixture.json so GitHub does not read them as dependencies: do…
 
 ## Patterns
