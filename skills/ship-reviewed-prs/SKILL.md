@@ -13,7 +13,7 @@ description: >
   review, reported in the conversation, nothing posted). Not for reviewing a
   single file's quality outside a pull request (use the other shipit review
   skills), and not for writing or fixing code.
-allowed-tools: Agent, Skill, Read, Write, Edit, Grep, Glob, AskUserQuestion, Bash(python3 *ship-reviewed-prs/scripts/review_pr.py*), Bash(gh pr view *), Bash(gh pr diff *), Bash(gh issue view *), Bash(git show *), Bash(git diff *), Bash(git log *), Bash(git grep *), Bash(git status *)
+allowed-tools: Agent, Skill, Read, Write, Edit, Grep, Glob, AskUserQuestion, Bash(python3 *ship-reviewed-prs/scripts/review_pr.py*), Bash(gh pr view *), Bash(gh pr diff *), Bash(gh issue view *), Bash(git show *), Bash(git diff *), Bash(git log *), Bash(git grep *), Bash(git status *), Bash(sleep *)
 argument-hint: "[pr-number-or-url] [--non-interactive] [--auto-approve] [--comment-only] [--max-event COMMENT|REQUEST_CHANGES|APPROVE] [--nits inline|summary|off] [--no-resolve-threads] [--skip-path GLOB] [--note TEXT]"
 ---
 
@@ -97,6 +97,11 @@ Look through these lenses, in this order of importance. [`reference.md`](referen
 How to run it depends on size. For an ordinary change (a few hundred changed lines) review it yourself, lens by lens. When `context` calls the change large, or it is high-risk (authentication, money, migrations, CI or infrastructure), dispatch up to four independent reviewers with the Agent tool so each reads its share properly; [`reference.md`](reference.md) has the briefing. Past what four reviewers can read properly, review the riskiest files and list the rest in `files_not_reviewed`. Without an Agent tool, review in passes yourself and say so in the coverage.
 
 If this session wrote the change (for example you are reviewing straight after building it), you are not an independent reader. Dispatch at least one fresh reviewer given only the pull request, whatever its size, and say so in the coverage.
+
+**Have every report in hand before you go on.** An agent you dispatch, here or for the second look in step 4, has reported when you hold its findings. A dispatch that answers with a launch notice (the agent was started, is working in the background, you will be notified) has not reported yet.
+
+- **Unattended:** the run ends when your turn ends, so a review that is not posted in this turn is never posted. Dispatch in the foreground: set `run_in_background` to `false` where the Agent tool has that parameter. If a launch notice comes back all the same, stay in the turn: finish what is yours to do, then wait with a short shell `sleep` (20 seconds or so), repeated, until each report has arrived. A reviewer with no report ten minutes after you dispatched it has failed: review its share yourself or list its files in `files_not_reviewed`. Then carry on to `check` and `post` in this same turn.
+- **Interactive:** you may end the turn to wait; the session resumes when a report arrives.
 
 **Sibling skills are for depth, in this run.** A sibling is installed if it appears in your list of available skills (as `name`, or as `plugin:name`, for example `shipit:ship-secure-code`). Use one when the change is squarely in its area:
 

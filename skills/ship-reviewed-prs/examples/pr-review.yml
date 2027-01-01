@@ -13,6 +13,9 @@
 #   - The last step fails the job when no review was posted. A model cannot
 #     set an exit code, so without that step a run that posts nothing is green.
 #     Whether findings should also fail the job is your choice: see FAIL_ON.
+#   - CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is set. The run ends when the
+#     session's first turn ends, so a reviewer agent left working in the
+#     background would be cut off and the review never posted.
 #   - Pull requests from forks are skipped. Their token is read-only and the
 #     secret is absent. Do not switch this workflow to pull_request_target to
 #     get around that: it would give code from outside a token that can write.
@@ -75,6 +78,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Reviewer agents run in the foreground: see the notes at the top.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Install the reviewer from the marketplace's default branch, so a

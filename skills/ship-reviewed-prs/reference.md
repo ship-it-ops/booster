@@ -235,6 +235,7 @@ The file fails closed. An unknown key or a bad value is reported by `context`. I
 - **The prompt uses the namespaced command and the flag:** `/shipit:review-pr <number> --non-interactive`. The bare `/review-pr` form is "Unknown command" in a headless session. The script also recognises GitHub Actions by itself, so a forgotten flag no longer loses the review, but keep it.
 - **The job checks that a review was posted.** A model cannot set a process exit code, so the step after the review reads `result.json`. It fails the job when there is no result, or when nothing was posted for a reason other than a recorded skip. Whether the job should also fail on the review's outcome is the team's choice (`FAIL_ON` in the example), and it is compared with the event that was actually posted, so an advisory setup (`max_event: COMMENT`) never fails the job on findings.
 - **Re-runs.** Running the job again on a commit that was already reviewed posts nothing; the result file records the skip and carries the earlier outcome.
+- **Reviewers in the background.** The action's run ends when the session's first turn ends. A reviewer agent still working in the background at that moment is cut off, and nothing is posted. The skill dispatches in the foreground, and stays in the turn when a launch comes back as a background notice (step 3). The example also sets `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'`, which takes the background option away from the Agent tool.
 - **Check out the base, not the pull request.** A headless session reads `CLAUDE.md`, `.claude/` and `.mcp.json` from the directory it starts in, so the example checks out the base commit and lets the script fetch the pull request's commits and read them with `git show`. Checking out the pull request's head instead would let a pull request configure its own reviewer.
 - **Who the review is from.** With `GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` reviews come from `github-actions[bot]`, which may approve only if the repository allows Actions to approve pull requests; otherwise approvals are posted as comments. The script finds the posting account by itself and recognises its own earlier threads and reviews.
 - **Approvals.** If the bot may approve, turn on "dismiss stale pull request approvals when new commits are pushed" in branch protection, or cap the reviewer with `max_event`.
@@ -258,6 +259,7 @@ The file fails closed. An unknown key or a bad value is reported by `context`. I
 | The work directory is not writable, or the review file cannot be written | Pass `--dir` with a directory you can write to on every command. |
 | The session's permission system blocks the write | Tell the user what was blocked and give them the `post --confirmed` command to run themselves. The draft stays in the work directory. |
 | A reviewer agent fails or returns nothing | Review its share yourself, or list its files in `files_not_reviewed`. |
+| A dispatch answers with a launch notice, not a report | Unattended: stay in the turn until the report arrives, as step 3 says; ending the turn ends the run with nothing posted. Interactive: you may end the turn and wait. |
 
 ## Flags
 
